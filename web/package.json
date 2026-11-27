@@ -1,0 +1,29 @@
+{
+  "name": "kadr-studio-web",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "next build --webpack",
+    "start": "next start --hostname 127.0.0.1 --port 7877"
+  },
+  "dependencies": {
+    "@ai-sdk/openai": "4.0.125",
+    "@fal-ai/client": "1.11.0",
+    "@supabase/supabase-js": "2.119.2",
+    "ai": "7.0.183",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7",
+    "@ai-sdk/react": "4.0.188",
+    "@xyflow/react": "12.12.1",
+    "remotion": "4.0.547",
+    "@remotion/player": "4.0.547"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "typescript": "5.9.3",
+    "@types/react-dom": "19.3.0"
+  }
+}

@@ -52,3 +52,24 @@ m4/lt~obsolete.m4
 # can automatically generate from config.status script
 # (which is called by configure script))
 Makefile
+
+# Kadr Studio local runtime and private files
+__pycache__/
+*.py[cod]
+.venv/
+.env*
+!.env.example
+.next/
+.vercel/
+node_modules/
+next-env.d.ts
+*.tsbuildinfo
+*.sqlite*
+*.log
+jobs/
+models/
+assets/
+web-runtime/
+shot-cache/
+.DS_Store
+ui/cover.jpg

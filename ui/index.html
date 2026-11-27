@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#171a1b"><title>Kadr Studio · pracownia filmowa</title><link rel="stylesheet" href="/style.css"></head>
+<body>
+<header><a class="brand" href="/" aria-label="Kadr Studio"><i class="mark"></i>Kadr<span>Studio</span></a><div class="headerline"></div><span id="connection">Łączenie…</span><button id="info" class="minor">Silniki i koszty</button></header>
+<div class="shell"><nav aria-label="Pracownie"><div class="navlabel">PRACOWNIE</div><div id="modes"></div><div class="navfoot"><i></i> Profil lokalny<br><small id="disk"></small></div></nav>
+<main><div class="heading"><div><p class="eyebrow" id="eyebrow">PRACOWNIA FILMOWA</p><h1 id="title">Stół reżyserski</h1></div><button id="new" class="minor">＋ Nowy projekt</button></div>
+<div class="desk"><section class="form"><h2 id="formtitle">Brief produkcji</h2><div id="opselect"></div>
+<label for="prompt" id="promptlabel">Co chcesz stworzyć?</label><textarea id="prompt" rows="4" placeholder="Zrób 15-sekundową reklamę butów sportowych na TikToka."></textarea>
+<div id="fields" class="fields"></div><div id="uploads"></div>
+<details id="options"><summary>Ustawienia produkcji</summary><div id="advanced" class="fields"></div></details>
+<div id="billing"></div><button id="go" class="primary">Zbuduj storyboard</button><p id="notice" role="status"></p></section>
+<section class="monitor"><div class="sectiontop"><h2>Podgląd</h2><span id="viewinfo">Monitor</span></div><div id="viewer" aria-live="polite"></div><div id="caption"></div><div id="links"></div></section></div>
+<section id="timeline" hidden><div class="sectiontop"><div><p class="eyebrow">MONTAŻ</p><h2>Oś czasu</h2></div><span id="duration"></span></div>
+<div id="shots"></div><div class="revise"><input id="change" aria-label="Polecenie zmiany sceny" placeholder="Zmień tło w 2. scenie na las"><button id="applychange" class="minor">Zastosuj zmianę</button><button id="export" class="primary">Eksportuj film</button></div></section>
+<section class="queue"><div class="sectiontop"><h2>Kolejka i biblioteka</h2><span id="count"></span></div><div id="jobs"></div></section>
+</main></div>
+<dialog id="settings"><div class="sectiontop"><h2>Silniki i koszty</h2><button onclick="this.closest('dialog').close()" class="minor">Zamknij</button></div><div id="providers"></div></dialog>
+<dialog id="maskdialog"><div class="sectiontop"><h2>Maska edycji</h2><button id="maskclose" class="minor">Zamknij</button></div><p>Pomaluj fragment do zastąpienia. Rozmiar pędzla <input type="range" id="brush" min="1" max="25" value="6" aria-label="Rozmiar pędzla"></p><canvas id="paint"></canvas><div class="actions"><button id="clearpaint" class="minor">Wyczyść</button><button id="savemask" class="primary">Użyj maski</button></div></dialog>
+<dialog id="offer"><h2>Potwierdź zadanie chmurowe</h2><div id="offertext"></div><div class="actions"><button id="nocost" class="minor">Wróć</button><button id="yescost" class="primary">Akceptuję koszt i wysyłkę</button></div></dialog>
+<script src="/studio.js" defer></script></body></html>

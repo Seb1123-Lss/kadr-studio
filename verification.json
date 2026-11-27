@@ -1,0 +1,9 @@
+{
+  "Obraz": "Wygenerowano i odczytano PNG dla tekstu, dwóch referencji, stylu, maski i rozszerzenia kadru. Sprawdzono zachowanie chronionych pikseli.",
+  "Wideo": "Zdekodowano klipy SDXS + RIFE z tekstu i obrazu oraz eksporty z ruchem kamery. Adaptery dyfuzyjne LTX i Wan sprawdzono na poziomie dostępności modeli i grafów ComfyUI.",
+  "Postać": "BlazePose wykrył postać w 20 z 24 klatek próby. Transfer deformuje sylwetkę 2D. EDTalk wygenerował mówiący portret z tekstu po polsku oraz z pliku audio.",
+  "Reżyser i montaż": "Dwie pionowe reklamy po 15,000 s, 360 klatek, H.264, AAC i napisy. Zmiana lasu w scenie 2 zachowała sumy SHA-256 scen 1 i 3. Ujęcie produktu jest kompozycją 2D.",
+  "Interfejs": "Sprawdzono czat, kolejkę, płótno, inspektor i podgląd Remotion w Chrome. Sprawdzono zmianę ujęcia, odtwarzanie eksportu z dźwiękiem i polskie napisy.",
+  "Trwałość i błędy": "Sprawdzono równoczesne powtórzenia zleceń, odtworzenie stanu po restarcie, anulowanie, błędny plik i ponowienie oraz odczyt gotowego pliku przez HTTP.",
+  "Usługi zewnętrzne": "Koszt testów API 0 zł. SQL kredytów wykonano w PostgreSQL PGlite. Żądania do fal i Supabase sprawdzono z symulowanymi odpowiedziami. Synchronizację audio dla Sync przygotowano rzeczywistym FFmpeg."
+}
