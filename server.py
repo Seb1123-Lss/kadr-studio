@@ -149,7 +149,7 @@ def execute(key):
     else:
         import images_engine
         result = images_engine.run(op, p, files, out, progress)
-        if op in {"txt2img","style","fusion"} and p.get("width") and p.get("height"):
+        if p.get("width") and p.get("height"):
             from PIL import Image,ImageOps
             w,h=int(p["width"]),int(p["height"])
             if min(w,h)<64 or max(w,h)>2048: raise ValueError("Dozwolony wymiar kadru to 64–2048 px.")

@@ -8,9 +8,9 @@ create table if not exists public.kadr_jobs (
     id uuid primary key default gen_random_uuid(),
     user_id uuid not null references auth.users(id) on delete cascade,
     request_id uuid not null,
-    op text not null check (op = 'txt2img'),
+    op text not null,
     prompt text not null check (length(prompt) between 1 and 1200),
-    credits integer not null check (credits = 4),
+    credits integer not null,
     status text not null check (status in ('submitting','queued','running','done','failed','uncertain')),
     provider_id uuid,
     result_path text,
@@ -20,6 +20,12 @@ create table if not exists public.kadr_jobs (
     next_poll timestamptz,
     unique(user_id, request_id)
 );
+-- Upgrade the image-only release in place. Existing reservations and grants survive.
+alter table public.kadr_jobs drop constraint if exists kadr_jobs_op_check;
+alter table public.kadr_jobs drop constraint if exists kadr_jobs_credits_check;
+alter table public.kadr_jobs drop constraint if exists kadr_job_offer;
+alter table public.kadr_jobs add constraint kadr_job_offer check
+    ((op='txt2img' and credits=4) or (op='txt2video' and credits=42));
 create index if not exists kadr_user_jobs on public.kadr_jobs(user_id, created_at desc);
 create table if not exists public.kadr_credit_entries (
     id bigint generated always as identity primary key,
@@ -39,10 +45,13 @@ grant select,insert on public.kadr_credit_entries to service_role;
 
 -- Server identity is verified by Supabase Auth before the service-only RPCs are called.
 -- Row locks serialize the balance, deduplication, and the rolling per-account limit.
-create or replace function public.kadr_reserve(p_user uuid,p_request uuid,p_prompt text)
+drop function if exists public.kadr_reserve(uuid,uuid,text);
+create or replace function public.kadr_reserve(p_user uuid,p_request uuid,p_prompt text,p_op text,p_expected_credits integer)
 returns jsonb language plpgsql security definer set search_path='' as $$
-declare w integer; j public.kadr_jobs%rowtype;
+declare w integer; price integer; j public.kadr_jobs%rowtype;
 begin
+    price := case p_op when 'txt2img' then 4 when 'txt2video' then 42 else null end;
+    if price is null or p_expected_credits is distinct from price then raise exception 'invalid_offer'; end if;
     if p_user is null or p_request is null or p_prompt is null or length(btrim(p_prompt)) not between 1 and 1200 then
         raise exception 'invalid_job';
     end if;
@@ -50,16 +59,16 @@ begin
     select balance into w from public.kadr_wallets where user_id=p_user for update;
     select * into j from public.kadr_jobs where user_id=p_user and request_id=p_request;
     if found then
-        if j.prompt <> p_prompt then raise exception 'request_conflict'; end if;
+        if j.prompt <> p_prompt or j.op <> p_op or j.credits <> price then raise exception 'request_conflict'; end if;
         return jsonb_build_object('job',to_jsonb(j),'balance',w,'dispatch',false);
     end if;
     if (select count(*) from public.kadr_jobs where user_id=p_user and created_at>clock_timestamp()-interval '1 minute')>=5
         then raise exception 'rate_limit'; end if;
-    if w<4 then raise exception 'insufficient_credits'; end if;
+    if w<price then raise exception 'insufficient_credits'; end if;
     insert into public.kadr_jobs(user_id,request_id,op,prompt,credits,status)
-      values(p_user,p_request,'txt2img',p_prompt,4,'submitting') returning * into j;
-    update public.kadr_wallets set balance=balance-4 where user_id=p_user returning balance into w;
-    insert into public.kadr_credit_entries(user_id,event_key,delta) values(p_user,'reserve/'||j.id,-4);
+      values(p_user,p_request,p_op,p_prompt,price,'submitting') returning * into j;
+    update public.kadr_wallets set balance=balance-price where user_id=p_user returning balance into w;
+    insert into public.kadr_credit_entries(user_id,event_key,delta) values(p_user,'reserve/'||j.id,-price);
     return jsonb_build_object('job',to_jsonb(j),'balance',w,'dispatch',true);
 end $$;
 
@@ -79,7 +88,7 @@ begin
     elsif p_next='running' and j.status='queued' then
         update public.kadr_jobs set status='running',updated_at=clock_timestamp() where id=p_job returning * into j;
     elsif p_next='done' and j.status in ('queued','running') then
-        if p_path is distinct from (p_user::text||'/'||p_job::text||'.jpg') then raise exception 'invalid_path'; end if;
+        if p_path is distinct from (p_user::text||'/'||p_job::text||case j.op when 'txt2video' then '.mp4' else '.jpg' end) then raise exception 'invalid_path'; end if;
         update public.kadr_jobs set status='done',result_path=p_path,error=null,updated_at=clock_timestamp() where id=p_job returning * into j;
     elsif p_next='failed' and j.status in ('submitting','uncertain','queued','running') then
         insert into public.kadr_credit_entries(user_id,event_key,delta) values(p_user,'refund/'||p_job,j.credits) on conflict do nothing;
@@ -118,12 +127,12 @@ begin
     return w;
 end $$;
 
-revoke all on function public.kadr_reserve(uuid,uuid,text),public.kadr_update(uuid,uuid,text,uuid,text,text),
+revoke all on function public.kadr_reserve(uuid,uuid,text,text,integer),public.kadr_update(uuid,uuid,text,uuid,text,text),
     public.kadr_claim_poll(uuid,uuid),public.kadr_grant(uuid,integer,text) from public,anon,authenticated;
-grant execute on function public.kadr_reserve(uuid,uuid,text),public.kadr_update(uuid,uuid,text,uuid,text,text),
+grant execute on function public.kadr_reserve(uuid,uuid,text,text,integer),public.kadr_update(uuid,uuid,text,uuid,text,text),
     public.kadr_claim_poll(uuid,uuid),public.kadr_grant(uuid,integer,text) to service_role;
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
-values ('kadr-results','kadr-results',false,6291456,array['image/jpeg'])
+values ('kadr-results','kadr-results',false,50331648,array['image/jpeg','video/mp4'])
 on conflict(id) do update set public=false,file_size_limit=excluded.file_size_limit,allowed_mime_types=excluded.allowed_mime_types;
 -- Deny ordinary client access even when unrelated project policies are permissive.
 drop policy if exists kadr_private_results on storage.objects;

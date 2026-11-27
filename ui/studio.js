@@ -22,7 +22,14 @@ function selectField(name,title,options,defaultValue,group="fields"){
  Object.entries(options).forEach(([k,v])=>{const o=el("option",v);o.value=k;sel.append(o)});
  sel.value=prefs[name]??defaultValue;if(!sel.value)sel.selectedIndex=0;
  sel.onchange=()=>{prefs[name]=sel.value;persist();if(name==="provider")costInfo()};lab.append(sel);$(group).append(lab)}
-function field(name,title,defaultValue,min,max,step=1,group="advanced"){const lab=el("label",title),i=el("input");i.type="number";i.id="f-"+name;i.min=min;i.max=max;i.step=step;const value=Number(prefs[name]??defaultValue);i.value=(Number.isFinite(value)&&value>=min&&value<=max)?value:defaultValue;i.onchange=()=>{prefs[name]=i.value;persist()};lab.append(i);$(group).append(lab)}
+function field(name,title,defaultValue,min,max,step=1,group="advanced"){
+ const lab=el("label",title),i=el("input");
+ const percent=["strength","mix","music_volume"].includes(name);
+ i.type=percent?"range":"number";i.id="f-"+name;i.min=min;i.max=max;i.step=step;
+ const value=Number(prefs[name]??defaultValue);
+ i.value=(Number.isFinite(value)&&value>=min&&value<=max)?value:defaultValue;
+ if(percent){const out=el("output");out.setAttribute("for",i.id);const update=()=>{out.value=Math.round(Number(i.value)*100)+"%"};i.oninput=update;update();lab.append(out)}
+ i.onchange=()=>{prefs[name]=i.value;persist()};lab.append(i);$(group).append(lab)}
 function check(name,title,def){const l=el("label",null,"check"),i=el("input");i.type="checkbox";i.id="f-"+name;i.checked=prefs[name]??def;i.onchange=()=>{prefs[name]=i.checked;persist()};l.append(i,document.createTextNode(title));$("advanced").append(l)}
 function allowedRoles(){return ({plan:["image","last","music","audio","plan","mask"],copilot:["image","last","music","audio","plan","mask"],txt2img:[],fusion:["image","reference"],style:["image","reference"],inpaint:["image","mask"],outpaint:["image"],video:["image","last","audio"],motion:["image","video"],avatar:["image","audio"],voice:[],narrate:["video","audio"]})[operation]}
 function kind(r){return ({reference:"image",mask:"image",last:"image",music:"audio"})[r]||r}
@@ -40,6 +47,7 @@ function form(){Object.keys(modes).forEach(k=>document.querySelector('[data-mode
  if(mode==="director"){selectField("planner","Planowanie",{auto:"Model lokalny + kontrola",llm:"Lokalny model GGUF",rules:"Szybki plan regułowy"},"auto");selectField("format","Kadr",{auto:"Według briefu",vertical:"Pion 9:16",wide:"Poziom 16:9",square:"Kwadrat"},"auto");field("scenes","Liczba scen (0 = auto)",0,0,8);field("seconds","Sekundy na scenę (0 = auto)",0,0,12);check("voice","Polski lektor",true);check("subtitles","Napisy i plik SRT",true);check("soundtrack","Podkład według scenopisu",true);check("previews","Wygeneruj podgląd ujęć",true);field("music_volume","Głośność podkładu",.17,0,1,.01)}
  if(mode==="video"){selectField("video_engine","Silnik",engines,"camera");selectField("camera","Kamera",cams,"zoom_in");field("seconds","Długość (s)",3,1,30,1,"fields");selectField("format","Format",{wide:"Poziom 16:9",vertical:"Pion 9:16",square:"Kwadrat"},"wide")}
  if(["txt2img","style","fusion"].includes(operation))selectField("format","Proporcje wyniku",{auto:"Natywne",wide:"Poziom 16:9",vertical:"Pion 9:16",square:"Kwadrat"},"auto");
+ if(["inpaint","outpaint"].includes(operation))selectField("edit_crop","Kadr po edycji",{auto:"Zachowaj cały obraz",wide:"Przytnij do 16:9",vertical:"Przytnij do 9:16",square:"Przytnij do kwadratu"},"auto");
  if(mode==="voice"){const l=el("label","Operacja"),s=el("select");for(const [k,v] of [["voice","Wygeneruj nagranie"],["narrate","Dodaj lektora do filmu"]]){const o=el("option",v);o.value=k;s.append(o)}s.value=operation;s.onchange=()=>{operation=s.value;form()};l.append(s);$("opselect").append(l)}
  if(mode==="avatar")field("seconds","Limit wyceny dla Sync (s)",15,1,30,1,"advanced");
  if(mode==="image"||mode==="director"||mode==="video"){selectField("backend","Generator obrazu",{cpu:"SDXS · CPU",comfy:"SD 1.5 · kolejka GPU"},"cpu","advanced");field("seed","Ziarno",42,0,4294967295)}
@@ -49,8 +57,8 @@ function form(){Object.keys(modes).forEach(k=>document.querySelector('[data-mode
  const ps={local:"Lokalny"};Object.entries(cap).forEach(([k,p])=>{if(p.op===operation)ps[k]=p.name});if(Object.keys(ps).length>1)selectField("provider","Dostawca",ps,"local","advanced");
  drawUploads();costInfo()}
 function switchMode(m){mode=m;operation=m==="director"?"plan":m==="image"?"txt2img":m;form()}
-function readParams(){const p={prompt:$("prompt").value.trim()};document.querySelectorAll("[id^=f-]").forEach(n=>{const k=n.id.slice(2);if(k==="format"){let sizes={wide:[640,360],vertical:[360,640],square:[512,512]}[n.value];if(sizes)[p.width,p.height]=sizes;return}
- const v=n.type==="checkbox"?n.checked:n.type==="number"?Number(n.value):n.value;if((k==="seconds"||k==="scenes")&&v===0)return;p[k]=v});if(["voice","avatar"].includes(operation))p.text=p.prompt;return p}
+function readParams(){const p={prompt:$("prompt").value.trim()};document.querySelectorAll("[id^=f-]").forEach(n=>{const k=n.id.slice(2);if(k==="format"||k==="edit_crop"){let sizes={wide:[640,360],vertical:[360,640],square:[512,512]}[n.value];if(sizes)[p.width,p.height]=sizes;return}
+ const v=n.type==="checkbox"?n.checked:["range","number"].includes(n.type)?Number(n.value):n.value;if((k==="seconds"||k==="scenes")&&v===0)return;p[k]=v});if(["voice","avatar"].includes(operation))p.text=p.prompt;return p}
 function getInputs(){const i={};allowedRoles().forEach(r=>{if(material[r])i[r]=material[r].id});return i}
 function offer(q){return new Promise(resolve=>{$("offertext").replaceChildren(el("p",q.name+" · szacunkowo "+q.usd+" USD"),el("p","Wysyłane dane: "+q.scope+"."));const link=el("a","Cennik dostawcy");link.href=q.pricing;link.target="_blank";link.rel="noreferrer";$("offertext").append(link);$("offer").showModal();$("offer").onclose=()=>resolve(false);$("nocost").onclick=()=>$("offer").close();$("yescost").onclick=()=>{resolve(true);$("offer").close()}})}
 async function submit(op=operation,p=readParams(),inputs=getInputs()){

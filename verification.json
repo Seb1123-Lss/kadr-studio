@@ -5,5 +5,6 @@
   "Reżyser i montaż": "Dwie pionowe reklamy po 15,000 s, 360 klatek, H.264, AAC i napisy. Zmiana lasu w scenie 2 zachowała sumy SHA-256 scen 1 i 3. Ujęcie produktu jest kompozycją 2D.",
   "Interfejs": "Sprawdzono czat, kolejkę, płótno, inspektor i podgląd Remotion w Chrome. Sprawdzono zmianę ujęcia, odtwarzanie eksportu z dźwiękiem i polskie napisy.",
   "Trwałość i błędy": "Sprawdzono równoczesne powtórzenia zleceń, odtworzenie stanu po restarcie, anulowanie, błędny plik i ponowienie oraz odczyt gotowego pliku przez HTTP.",
-  "Usługi zewnętrzne": "Koszt testów API 0 zł. SQL kredytów wykonano w PostgreSQL PGlite. Żądania do fal i Supabase sprawdzono z symulowanymi odpowiedziami. Synchronizację audio dla Sync przygotowano rzeczywistym FFmpeg."
+  "Pełny przebieg testów": "28.11.2026 ukończono 19 z 19 testów Pythona. Wszystkie rzeczywiste próby obrazu, głosu, ruchu i wideo były włączone.",
+  "Usługi zewnętrzne": "Koszt testów API 0 zł. Osiem grup testów obejmowało kredyty FLUX i Kling, izolację kont oraz zapis prywatnych JPEG i MP4. SQL wykonano w PostgreSQL PGlite. Odpowiedzi zewnętrznych usług fal i Supabase symulowano. Synchronizację audio dla Sync przygotowano rzeczywistym FFmpeg."
 }

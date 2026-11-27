@@ -67,6 +67,7 @@ next-env.d.ts
 *.sqlite*
 *.log
 jobs/
+dane/
 models/
 assets/
 web-runtime/

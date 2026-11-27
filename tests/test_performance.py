@@ -1,6 +1,7 @@
 """Acceptance tests for our real CPU operations. Optional fixtures are explicit local inputs."""
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -20,20 +21,25 @@ class PerformanceTests(unittest.TestCase):
         self.stage=Path(stage.name)
 
     def decode(self, path, audio=False):
-        reader=imageio_ffmpeg.read_frames(str(path),pix_fmt="rgb24")
-        meta=next(reader)
-        arrays=[np.frombuffer(frame,dtype=np.uint8).reshape(meta["size"][1],meta["size"][0],3) for frame in reader]
-        self.assertTrue(meta["codec"].startswith("h264"))
-        self.assertEqual(meta["fps"],performance.FPS)
+        decoded=subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),"-nostdin","-hide_banner","-i",str(path),
+                                "-an","-vf","scale=96:96","-threads","1","-pix_fmt","rgb24","-f","rawvideo","pipe:1"],
+                               capture_output=True,timeout=45,check=True)
+        header=decoded.stderr.split(b"Stream mapping:",1)[0]
+        self.assertRegex(header,rb"Video:\s+h264\b")
+        frame_rate=re.search(rb"\b(\d+(?:\.\d+)?) fps\b",header)
+        self.assertIsNotNone(frame_rate)
+        fps=float(frame_rate[1])
+        self.assertEqual(fps,performance.FPS)
+        arrays=np.frombuffer(decoded.stdout,dtype=np.uint8).reshape(-1,96,96,3)
         self.assertGreater(len(arrays),1)
         self.assertTrue(any(np.abs(arrays[0].astype(np.int16)-a).mean()>.03 for a in arrays[1:]))
         if audio:
-            self.assertEqual(meta["audio_codec"],"aac")
+            self.assertRegex(header,rb"Audio:\s+aac\b")
             data=subprocess.check_output([imageio_ffmpeg.get_ffmpeg_exe(),"-v","error","-i",str(path),
                                          "-vn","-ar","16000","-ac","1","-f","s16le","pipe:1"])
             pcm=np.frombuffer(data,dtype="<i2").astype(np.float32)
             self.assertGreater(np.sqrt(np.mean(pcm**2)),20)
-            self.assertLess(abs(len(pcm)/16000-len(arrays)/meta["fps"]),.20)
+            self.assertLess(abs(len(pcm)/16000-len(arrays)/fps),.20)
         return len(arrays)
 
     def test_missing_inputs_and_invalid_pose(self):

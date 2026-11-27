@@ -32,7 +32,7 @@ Sprawdzono Windows 11 Pro, Intel Core i5-9400F, 16 GB RAM oraz RTX 2060 SUPER z 
 
 ## Konta, koszt i kopie
 
-Internetowa wersja Next.js ma osobny panel logowania przez Supabase, saldo, limit liczby zleceń i prywatny zapis wyników. Udostępnia generowanie jednego obrazu FLUX. Informacje o migracji bazy, wycenie i odbiorze ukończonych zleceń zawiera [przewodnik wdrożenia](deploy/README.md). Zakres prób lokalnych opisuje [raport weryfikacji](verification.json).
+Internetowa wersja Next.js ma osobny panel logowania przez Supabase, saldo, limit liczby zleceń i prywatny zapis wyników. Udostępnia generowanie obrazu FLUX i pięciosekundowego wideo Kling z opisu. Studio pokazuje odpowiednio 4 lub 42 kredyty do akceptacji i rozlicza rezerwację w jednej transakcji. Informacje o migracji bazy, wycenie i odbiorze ukończonych zleceń zawiera [przewodnik wdrożenia](deploy/README.md). Zakres prób lokalnych opisuje [raport weryfikacji](verification.json).
 
 Lokalna produkcja ma **0 zł opłat za API**. Energia elektryczna zależy od czasu pracy i taryfy. W testach użyto bezpłatnego pobierania wag i pakietów. Kod integracji zewnętrznych korzysta z kluczy procesu serwera. Przy zmianie konfiguracji uruchom serwer ponownie po zakończeniu kolejki. Wartości kluczy przechowuj poza katalogami projektu i eksportów.
 
@@ -49,6 +49,8 @@ Lokalna produkcja ma **0 zł opłat za API**. Energia elektryczna zależy od cza
 Przed płatnym zadaniem edytor pokazuje dostawcę, zakres wysyłanych danych i wycenę w USD. Zmiana materiału lub ustawień wymaga nowej wyceny. Wycena jest szacunkiem według zapisanych stawek; ostateczna opłata pochodzi od dostawcy. Cenniki sprawdzono 27 listopada 2026. Nieukończone wysłanie płatnego zadania bez potwierdzenia sprawdź na swoim koncie dostawcy przed zleceniem następnego. Dostęp do OpenAI API oraz rozliczenie konta fal są osobne. Subskrypcja czatu w przeglądarce nie konfiguruje klucza aplikacji.
 
 ## Odtworzenie środowiska
+
+SDXS DreamShaper ma warunki OpenRAIL++. Źródło wag EDTalk 256 podaje Apache-2.0, a karta użytego głosu Piper mc_speech wskazuje CC0 dla zbioru nagrań. Remotion ma własną licencję obejmującą m.in. bezpłatne użycie przez osoby fizyczne i część zespołów. Szczegóły dotyczące odtwarzacza są w [opisie interfejsu](web/README.md). [SDXS](https://huggingface.co/IDKiro/sdxs-512-dreamshaper) · [EDTalk 256](https://github.com/facefusion/facefusion/blob/master/facefusion/processors/modules/lip_syncer/core.py) · [Karta głosu](https://huggingface.co/rhasspy/piper-voices/blob/main/pl/pl_PL/mc_speech/medium/MODEL_CARD)
 
 Dołączono kod i testy. Duże wagi oraz moduły Node pozostają w lokalnym profilu D:. Na przygotowanym stanowisku wystarczy START.cmd. Przy przenoszeniu projektu użyj Pythona 3.12 x64 i wersji z requirements.txt w osobnym środowisku. Przed doinstalowaniem czegokolwiek sprawdź wolne miejsce, zapis w katalogu oraz licencje wag.
 

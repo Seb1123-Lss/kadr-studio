@@ -3,6 +3,7 @@ import contextlib
 import math
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import wave
@@ -334,6 +335,40 @@ class _Cutout:
         return result
 
 
+@contextlib.contextmanager
+def _motion_input(video):
+    source = [imageio_ffmpeg.get_ffmpeg_exe(), "-hide_banner", "-nostdin",
+              "-protocol_whitelist", "file,pipe", "-i", str(video)]
+    probe = subprocess.run([*source, "-an", "-sn", "-dn", "-frames:v", "0", "-f", "null", "-"],
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+    if probe.returncode:
+        raise ValueError("Nie udało się otworzyć filmu źródłowego.")
+    clock = re.search(rb"(?m)^\s*Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", probe.stderr)
+    duration = 3600*int(clock[1]) + 60*int(clock[2]) + float(clock[3]) if clock else 0
+    if duration > MAX_SECONDS + .01:
+        raise ValueError(f"Film źródłowy może trwać do {MAX_SECONDS} s.")
+    side = 384
+    filters = (f"fps={FPS},scale={side}:{side}:force_original_aspect_ratio=decrease,"
+               f"pad={side}:{side}:(ow-iw)/2:(oh-ih)/2")
+    args = [*source, "-v", "error", "-an", "-sn", "-dn", "-vf", filters,
+            "-pix_fmt", "rgb24", "-threads", "1", "-f", "rawvideo", "pipe:1"]
+    frame_size = side*side*3
+    with subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL) as proc:
+        def read():
+            while frame := proc.stdout.read(frame_size):
+                if len(frame) != frame_size:
+                    raise ValueError("Odczytano niepełną klatkę filmu źródłowego.")
+                yield frame
+            if proc.wait(timeout=30):
+                raise ValueError("Nie udało się odczytać filmu źródłowego.")
+        try:
+            yield duration, read()
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+
+
 def _motion(img, video, temp, progress, strength=.72):
     engine = _session(POSE)
     detected = _pose(engine, img, with_mask=True)
@@ -341,13 +376,7 @@ def _motion(img, video, temp, progress, strength=.72):
         raise ValueError("Model nie rozpoznał sylwetki. Wybierz obraz z jedną wyraźną postacią pośrodku kadru.")
     source, mask = detected
     puppet = _Cutout(img, mask, *source)
-    reader = imageio_ffmpeg.read_frames(str(video), pix_fmt="rgb24", input_params=["-protocol_whitelist", "file,pipe"],
-                                        output_params=["-vf", f"fps={FPS},scale=384:384:force_original_aspect_ratio=decrease,pad=384:384:(ow-iw)/2:(oh-ih)/2", "-threads", "1"])
-    with contextlib.closing(reader):
-        info = next(reader)
-        duration = info.get("duration") or 0
-        if duration > MAX_SECONDS + .01:
-            raise ValueError(f"Film źródłowy może trwać do {MAX_SECONDS} s.")
+    with _motion_input(video) as (duration, reader):
         count = seen = 0
         first = previous = None
         with _frames(temp, img.size) as write:
