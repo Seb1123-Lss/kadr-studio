@@ -1,7 +1,10 @@
 <!doctype html>
 <html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#171a1b"><title>Kadr Studio · pracownia filmowa</title><link rel="stylesheet" href="/style.css"></head>
+<meta name="theme-color" content="#171a1b"><title>Kadr Studio · pracownia filmowa</title>
+<script>if(new URLSearchParams(location.search).get("embed")==="1")document.documentElement.classList.add("embedded","loading-material");</script>
+<link rel="stylesheet" href="/style.css"></head>
 <body>
+<p id="material-status" role="status">Wczytywanie materiału…</p>
 <header><a class="brand" href="/" aria-label="Kadr Studio"><i class="mark"></i>Kadr<span>Studio</span></a><div class="headerline"></div><span id="connection">Łączenie…</span><button id="info" class="minor">Silniki i koszty</button></header>
 <div class="shell"><nav aria-label="Pracownie"><div class="navlabel">PRACOWNIE</div><div id="modes"></div><div class="navfoot"><i></i> Profil lokalny<br><small id="disk"></small></div></nav>
 <main><div class="heading"><div><p class="eyebrow" id="eyebrow">PRACOWNIA FILMOWA</p><h1 id="title">Stół reżyserski</h1></div><button id="new" class="minor">＋ Nowy projekt</button></div>

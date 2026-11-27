@@ -40,7 +40,7 @@ function drawUploads(){const box=$("uploads");box.replaceChildren();allowedRoles
  if(r==="mask"&&localFiles.image)row.append(btn("Maluj",openMask));box.append(row)})}
 function currentProvider(){return $("f-provider")?.value||"local"}
 function costInfo(){const key=currentProvider();$("billing").textContent=key==="local"?"Lokalnie · 0 zł opłat API":(cap[key]?.key_present?"Klucz skonfigurowany":"Brak klucza API")+" · wycena przed wysłaniem";$("go").textContent=key!=="local"?"Sprawdź wycenę":operation==="plan"?"Zbuduj storyboard":operation==="voice"?"Nagraj lektora":"Generuj"}
-function form(){Object.keys(modes).forEach(k=>document.querySelector('[data-mode="'+k+'"]').classList.toggle("active",k===mode));
+function form(){if(!embedded)Object.keys(modes).forEach(k=>document.querySelector('[data-mode="'+k+'"]').classList.toggle("active",k===mode));
  $("title").textContent=modes[mode][2];$("formtitle").textContent=modes[mode][3];$("promptlabel").textContent=mode==="voice"||mode==="avatar"?"Tekst po polsku":mode==="director"?"Co chcesz stworzyć?":"Opis";
  $("fields").replaceChildren();$("advanced").replaceChildren();$("opselect").replaceChildren();
  if(mode==="image"){const l=el("label","Operacja"),s=el("select");Object.keys(ops).filter(k=>["txt2img","style","fusion","inpaint","outpaint"].includes(k)).forEach(k=>{const o=el("option",ops[k]);o.value=k;s.append(o)});s.value=operation;s.onchange=()=>{operation=s.value;form()};l.append(s);$("opselect").append(l)}
@@ -113,4 +113,10 @@ async function inspector(){
  else if(operation==="narrate"||operation==="avatar")$("prompt").placeholder="Wpisz tekst lektora lub dodaj własne nagranie.";
  else $("prompt").placeholder="Opisz zmianę lub ruch kamery.";
 }
-init().then(inspector).catch(notice);
+async function openInspector(){
+ cap=(await api("/api/status")).providers;
+ await inspector();
+ document.documentElement.classList.remove("loading-material");
+}
+if(embedded)openInspector().catch(e=>{$("material-status").textContent=e.message||"Nie udało się wczytać materiału."});
+else init().catch(notice);
