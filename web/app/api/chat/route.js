@@ -39,8 +39,6 @@ async function respond(data, delta) {
     return {text:"Zmieniono ujęcie "+changed.shot_index+". Kolejny montaż użyje tej wersji.",plan:changed.plan,engine};
   }
   const params={prompt:data.prompt};
-  const cloud=/\b(flux|kling)\b/i.exec(data.prompt)?.[1].toLowerCase();
-  if(cloud) {mode=cloud==="flux"?"txt2img":"video";params.provider=cloud;}
   if(mode==="voice") params.text=data.prompt.replace(/^(?:powiedz|przeczytaj)\s*[:–-]?\s*/i,"");
   if(mode==="copilot"&&data.plan) params.plan=data.plan;
   if(["txt2img","video","copilot","plan"].includes(mode)){
@@ -52,10 +50,6 @@ async function respond(data, delta) {
   if(data.reference&&!Object.keys(inputs).length) throw new Error("Dla referencji wybierz scenopis, montaż lub wideo; narzędzia edycji obrazu znajdziesz w inspektorze.");
   const request={op:mode,params,inputs,request_id:data.requestId};
   toolName=toolName||(mode==="txt2img"?"generateImage":mode==="video"?"generateVideo":mode);
-  if(cloud){
-    const quote=await coreJSON("/api/quote",request);
-    return {text:quote.name+" · szacunek "+quote.usd+" USD. Płatny render wymaga potwierdzenia w Edytorze i eksporcie.",engine,toolName};
-  }
   const job=await coreJSON("/api/jobs",request);
   let text="Zlecenie trafiło do lokalnej kolejki.";
   if(data.archive){

@@ -8,7 +8,6 @@
   },
   "dependencies": {
     "@ai-sdk/openai": "4.0.125",
-    "@fal-ai/client": "1.11.0",
     "@supabase/supabase-js": "2.119.2",
     "ai": "7.0.183",
     "next": "16.4.6",

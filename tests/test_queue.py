@@ -1,4 +1,4 @@
-"""Queue, disk, cloud consent and recovery checks in an isolated library."""
+"""Queue, disk, local providers and recovery checks in an isolated library."""
 import concurrent.futures
 import json
 import os
@@ -10,7 +10,6 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-import cloud
 import director
 import server
 
@@ -45,19 +44,22 @@ class QueueTests(unittest.TestCase):
             with self.subTest(body=body),self.assertRaises(ValueError):
                 server.create_job(body)
 
-    def test_quota_and_single_consent_never_call_provider(self):
-        p={"provider":"flux","prompt":"Kamienna wieża","width":512,"height":512}
-        q=cloud.quote("txt2img",p,{})
-        self.assertEqual(q["usd"],.04)
-        with self.assertRaises(ValueError):cloud.authorize("txt2img",p,{})
-        p.update(quote=q["quote"],consent=True)
-        with patch.dict(os.environ,{"FAL_KEY":"local-test-placeholder"}):
-            with self.assertRaises(ValueError):cloud.authorize("txt2img",{**p,"prompt":"Inny opis"},{})
-            first=server.create_job({"op":"txt2img","params":p})
-            second=server.create_job({"op":"txt2img","params":p,"request_id":str(uuid.uuid4())})
-            self.assertEqual(first,second)
-        with patch.dict(os.environ,{"FAL_KEY":""}):
-            with self.assertRaises(ValueError):cloud.authorize("txt2img",p,{})
+    def test_only_local_jobs_can_enter_the_queue(self):
+        providers = ("flux", "kling", "gpt", "eleven", "fal_voice", "fal_mask", "portrait", "sync", "unknown")
+        with patch.dict(os.environ, {"FAL_KEY":"configured", "OPENAI_API_KEY":"configured"}):
+            for provider in providers:
+                params = {"provider":provider, "consent":True, "quote":"old", "prompt":"Test"}
+                with self.subTest(provider=provider), self.assertRaisesRegex(ValueError,"lokalnych"):
+                    server.create_job({"op":"txt2img", "params":params})
+        self.assertEqual(server.rows("SELECT id FROM jobs"), [])
+
+    def test_existing_paid_job_stops_before_dispatch(self):
+        key = server.create_job({"op":"txt2img", "params":{"prompt":"Test"}})
+        server.write("UPDATE jobs SET params=? WHERE id=?",
+                     (json.dumps({"provider":"flux", "consent":True}), key))
+        with self.assertRaisesRegex(ValueError,"lokalnych"):
+            server.execute(key)
+        self.assertFalse((server.DATA/"jobs"/key).exists())
 
     def test_editor_order_and_duration(self):
         p={"prompt":"Zrób 15-sekundową reklamę butów sportowych na TikToka."}

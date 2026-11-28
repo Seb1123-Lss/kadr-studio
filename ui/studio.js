@@ -11,7 +11,7 @@ const roles={image:"Obraz bazowy",reference:"Druga referencja",mask:"Maska obsza
 const cams={zoom_in:"Najazd",zoom_out:"Odjazd",pan_left:"Panorama w lewo",pan_right:"Panorama w prawo",static:"Statycznie"};
 const engines={camera:"Ruch kamery · CPU",rife:"Klatki kluczowe RIFE · CPU",ltx:"LTX-Video · kolejka GPU",wan:"Wan · kolejka GPU"};
 const labels={queued:"Oczekuje",running:"Trwa",done:"Gotowe",error:"Błąd",canceled:"Anulowano",interrupted:"Przerwane"};
-let mode="director",operation="plan",selected=null,jobs=[],shotPlan=null,sourceJob=null,prefs={},material={},localFiles={},cap={},paintLayer,paintImage;
+let mode="director",operation="plan",selected=null,jobs=[],shotPlan=null,sourceJob=null,prefs={},material={},localFiles={},paintLayer,paintImage;
 let pendingId=null,pendingHash="",playbackKey="";
 const saved=JSON.parse(localStorage.getItem("kadr.draft")||"{}");
 const query=new URLSearchParams(location.search);
@@ -21,7 +21,7 @@ function selectField(name,title,options,defaultValue,group="fields"){
  const lab=el("label",title);const sel=el("select");sel.id="f-"+name;
  Object.entries(options).forEach(([k,v])=>{const o=el("option",v);o.value=k;sel.append(o)});
  sel.value=prefs[name]??defaultValue;if(!sel.value)sel.selectedIndex=0;
- sel.onchange=()=>{prefs[name]=sel.value;persist();if(name==="provider")costInfo()};lab.append(sel);$(group).append(lab)}
+ sel.onchange=()=>{prefs[name]=sel.value;persist()};lab.append(sel);$(group).append(lab)}
 function field(name,title,defaultValue,min,max,step=1,group="advanced"){
  const lab=el("label",title),i=el("input");
  const percent=["strength","mix","music_volume"].includes(name);
@@ -38,8 +38,9 @@ function drawUploads(){const box=$("uploads");box.replaceChildren();allowedRoles
  input.type="file";input.accept=({image:"image/png,image/jpeg,image/webp,image/bmp",video:"video/*",audio:"audio/*",plan:".json"})[kind(r)];input.onchange=async()=>{if(input.files[0]){try{await upload(r,input.files[0])}catch(e){notice(e)}}};label.append(input);
  if(material[r]){label.append(el("small"," ✓ "+material[r].name));row.append(label,btn("×",()=>{delete material[r];delete localFiles[r];persist();drawUploads()}))}else row.append(label);
  if(r==="mask"&&localFiles.image)row.append(btn("Maluj",openMask));box.append(row)})}
-function currentProvider(){return $("f-provider")?.value||"local"}
-function costInfo(){const key=currentProvider();$("billing").textContent=key==="local"?"Lokalnie · 0 zł opłat API":(cap[key]?.key_present?"Klucz skonfigurowany":"Brak klucza API")+" · wycena przed wysłaniem";$("go").textContent=key!=="local"?"Sprawdź wycenę":operation==="plan"?"Zbuduj storyboard":operation==="voice"?"Nagraj lektora":"Generuj"}
+function costInfo(){
+ $("billing").textContent="Lokalnie · 0 zł opłat API";
+ $("go").textContent=operation==="plan"?"Zbuduj storyboard":operation==="voice"?"Nagraj lektora":"Generuj"}
 function form(){if(!embedded)Object.keys(modes).forEach(k=>document.querySelector('[data-mode="'+k+'"]').classList.toggle("active",k===mode));
  $("title").textContent=modes[mode][2];$("formtitle").textContent=modes[mode][3];$("promptlabel").textContent=mode==="voice"||mode==="avatar"?"Tekst po polsku":mode==="director"?"Co chcesz stworzyć?":"Opis";
  $("fields").replaceChildren();$("advanced").replaceChildren();$("opselect").replaceChildren();
@@ -49,21 +50,18 @@ function form(){if(!embedded)Object.keys(modes).forEach(k=>document.querySelecto
  if(["txt2img","style","fusion"].includes(operation))selectField("format","Proporcje wyniku",{auto:"Natywne",wide:"Poziom 16:9",vertical:"Pion 9:16",square:"Kwadrat"},"auto");
  if(["inpaint","outpaint"].includes(operation))selectField("edit_crop","Kadr po edycji",{auto:"Zachowaj cały obraz",wide:"Przytnij do 16:9",vertical:"Przytnij do 9:16",square:"Przytnij do kwadratu"},"auto");
  if(mode==="voice"){const l=el("label","Operacja"),s=el("select");for(const [k,v] of [["voice","Wygeneruj nagranie"],["narrate","Dodaj lektora do filmu"]]){const o=el("option",v);o.value=k;s.append(o)}s.value=operation;s.onchange=()=>{operation=s.value;form()};l.append(s);$("opselect").append(l)}
- if(mode==="avatar")field("seconds","Limit wyceny dla Sync (s)",15,1,30,1,"advanced");
  if(mode==="image"||mode==="director"||mode==="video"){selectField("backend","Generator obrazu",{cpu:"SDXS · CPU",comfy:"SD 1.5 · kolejka GPU"},"cpu","advanced");field("seed","Ziarno",42,0,4294967295)}
  if(["fusion","inpaint","style","outpaint"].includes(operation))field("strength","Siła zmiany",({style:.32,fusion:.34,inpaint:.83,outpaint:.8})[operation],0,1,.01,"fields");
  if(operation==="outpaint")field("expand_percent","Margines na stronę (%)",25,5,100,1,"fields");
  if(operation==="fusion")field("mix","Udział drugiego obrazu",.5,0,1,.01,"fields");
- const ps={local:"Lokalny"};Object.entries(cap).forEach(([k,p])=>{if(p.op===operation)ps[k]=p.name});if(Object.keys(ps).length>1)selectField("provider","Dostawca",ps,"local","advanced");
  drawUploads();costInfo()}
 function switchMode(m){mode=m;operation=m==="director"?"plan":m==="image"?"txt2img":m;form()}
 function readParams(){const p={prompt:$("prompt").value.trim()};document.querySelectorAll("[id^=f-]").forEach(n=>{const k=n.id.slice(2);if(k==="format"||k==="edit_crop"){let sizes={wide:[640,360],vertical:[360,640],square:[512,512]}[n.value];if(sizes)[p.width,p.height]=sizes;return}
  const v=n.type==="checkbox"?n.checked:["range","number"].includes(n.type)?Number(n.value):n.value;if((k==="seconds"||k==="scenes")&&v===0)return;p[k]=v});if(["voice","avatar"].includes(operation))p.text=p.prompt;return p}
 function getInputs(){const i={};allowedRoles().forEach(r=>{if(material[r])i[r]=material[r].id});return i}
-function offer(q){return new Promise(resolve=>{$("offertext").replaceChildren(el("p",q.name+" · szacunkowo "+q.usd+" USD"),el("p","Wysyłane dane: "+q.scope+"."));const link=el("a","Cennik dostawcy");link.href=q.pricing;link.target="_blank";link.rel="noreferrer";$("offertext").append(link);$("offer").showModal();$("offer").onclose=()=>resolve(false);$("nocost").onclick=()=>$("offer").close();$("yescost").onclick=()=>{resolve(true);$("offer").close()}})}
 async function submit(op=operation,p=readParams(),inputs=getInputs()){
  $("notice").textContent="";$("go").disabled=true;$("export").disabled=true;
- try{if(p.provider&&p.provider!=="local"){const q=await api("/api/quote",{op,params:p,inputs});if(!q.key_present)throw Error("Brak klucza "+cap[p.provider].variable+". Szacunek: "+q.usd+" USD. Ustawienia są w sekcji Silniki i koszty.");if(!await offer(q))return;p.quote=q.quote;p.consent=true}
+ try{
  const body={op,params:p,inputs};const h=JSON.stringify(body);if(h!==pendingHash||!pendingId){pendingId=crypto.randomUUID();pendingHash=h}body.request_id=pendingId;
  const j=await api("/api/jobs",body);selected=j.id;pendingId=null;playbackKey="";$("notice").textContent="Dodano do kolejki.";await refresh()}finally{$("go").disabled=false;$("export").disabled=false}}
 function media(j,f){return "/media/"+j.id+"/"+f.split("/").map(encodeURIComponent).join("/")}
@@ -81,7 +79,7 @@ function drawTimeline(){const holder=$("shots");holder.replaceChildren();$("time
  const grid=el("div",null,"fields");for(const [k,title,choices] of [["camera","Kamera",cams],["video_engine","Silnik",engines],["source","Źródło",{generate:"Kadr generowany",image:"Wspólna referencja",last:"Ostatnia klatka"}],["framing","Wypełnienie",{contain:"Cały produkt",cover:"Pełny kadr"}]]){const l=el("label",title),inp=el("select");Object.entries(choices).forEach(([v,label])=>{const o=el("option",label);o.value=v;inp.append(o)});inp.value=s[k]||({video_engine:"camera",camera:"static",source:"generate",framing:"contain"})[k];inp.onchange=()=>{s[k]=inp.value;persist()};l.append(inp);grid.append(l)}
  const dur=el("label","Sekundy"),n=el("input");n.type="number";n.min=1;n.max=30;n.value=s.seconds;n.onchange=()=>{s.seconds=Math.max(1,Math.min(30,Number(n.value)||1));persist();drawTimeline()};dur.append(n);grid.append(dur);card.append(grid);holder.append(card)});$("duration").textContent=t+" s · "+shotPlan.width+" × "+shotPlan.height+" · 24 kl./s"}
 function drawQueue(){const box=$("jobs");box.replaceChildren();$("count").textContent=String(jobs.length)+" zadań";if(!jobs.length)box.append(el("p","Twoje zadania i gotowe pliki pojawią się tutaj.","empty"));
- jobs.forEach(j=>{const row=el("div",null,"job"),title=(j.params.plan?.title||j.params.prompt||j.params.text||ops[j.op]);const name=btn(ops[j.op]+" · "+title,()=>{selected=j.id;playbackKey="";showJob(j)},"jobname");name.title=title;const st=el("small",labels[j.status]+" · "+(j.status==="running"?j.percent+"%":new Date(j.created*1000).toLocaleTimeString("pl",{hour:"2-digit",minute:"2-digit"})),j.status==="error"?"error":"");row.append(name,st);if(j.status==="queued")row.append(btn("Anuluj",async()=>{await api("/api/jobs/"+j.id+"/cancel",{});await refresh()}));else if(j.can_resume)row.append(btn("Odbierz wynik",async()=>{await api("/api/jobs/"+j.id+"/resume",{});await refresh()}));else if(["error","interrupted","canceled"].includes(j.status)&&(!j.params.provider||j.params.provider==="local"))row.append(btn("Ponów",async()=>{selected=(await api("/api/jobs/"+j.id+"/retry",{request_id:crypto.randomUUID()})).id;await refresh()}));box.append(row)})}
+ jobs.forEach(j=>{const row=el("div",null,"job"),title=(j.params.plan?.title||j.params.prompt||j.params.text||ops[j.op]);const name=btn(ops[j.op]+" · "+title,()=>{selected=j.id;playbackKey="";showJob(j)},"jobname");name.title=title;const st=el("small",labels[j.status]+" · "+(j.status==="running"?j.percent+"%":new Date(j.created*1000).toLocaleTimeString("pl",{hour:"2-digit",minute:"2-digit"})),j.status==="error"?"error":"");row.append(name,st);if(j.status==="queued")row.append(btn("Anuluj",async()=>{await api("/api/jobs/"+j.id+"/cancel",{});await refresh()}));else if(["error","interrupted","canceled"].includes(j.status)&&(!j.params.provider||j.params.provider==="local"))row.append(btn("Ponów",async()=>{selected=(await api("/api/jobs/"+j.id+"/retry",{request_id:crypto.randomUUID()})).id;await refresh()}));box.append(row)})}
 let refreshing=false;async function refresh(){if(refreshing)return;refreshing=true;try{jobs=await api("/api/jobs");drawQueue();const j=jobs.find(j=>j.id===selected);if(j)showJob(j);$("connection").textContent="Studio online"}finally{refreshing=false}}
 function openMask(){paintImage=new Image();const url=URL.createObjectURL(localFiles.image);paintImage.onload=()=>{URL.revokeObjectURL(url);const c=$("paint");c.width=paintImage.naturalWidth;c.height=paintImage.naturalHeight;paintLayer=el("canvas");paintLayer.width=c.width;paintLayer.height=c.height;redraw();$("maskdialog").showModal()};paintImage.src=url}
 function redraw(){const c=$("paint"),ctx=c.getContext("2d");ctx.drawImage(paintImage,0,0);ctx.globalAlpha=.65;ctx.drawImage(paintLayer,0,0);ctx.globalAlpha=1}
@@ -93,7 +91,7 @@ $("export").onclick=()=>{const inputs={};for(const r of ["image","last","music",
 $("go").onclick=()=>submit().catch(notice);$("prompt").oninput=persist;
 $("new").onclick=()=>{shotPlan=null;sourceJob=null;selected=null;material={};localFiles={};prefs={};$("prompt").value="";$("viewer").replaceChildren(cover());$("caption").replaceChildren();$("links").replaceChildren();$("notice").textContent="";drawTimeline();switchMode("director");persist()};
 function cover(){const c=el("div",null,"cover");const t=el("div",null,"covertext");t.append(el("small","Kadr z próby studia"),document.createTextNode("Pierwsze ujęcie"));c.append(t);return c}
-async function init(){material=saved.inputs||{};prefs=saved.prefs||{};shotPlan=saved.plan||null;sourceJob=saved.source||null;$("prompt").value=saved.prompt||"";Object.entries(modes).forEach(([k,v])=>{const b=btn("",()=>switchMode(k),"navbtn");b.dataset.mode=k;b.append(el("i",v[0]),document.createTextNode(v[1]));$("modes").append(b)});$("viewer").append(cover());let st=await api("/api/status");cap=st.providers;$("disk").textContent=st.free_gb+" GB wolne";switchMode("director");drawTimeline();$("info").onclick=async()=>{st=await api("/api/status");const box=$("providers");box.replaceChildren(el("h3","Lokalna biblioteka"),el("p",st.data+" · 0 zł opłat API. Energia elektryczna według Twojej taryfy."));Object.entries(st.verification).forEach(([k,v])=>box.append(el("p",k+" — "+v)));for(const p of Object.values(st.providers)){const a=el("a","Cennik");a.href=p.link;a.target="_blank";a.rel="noreferrer";box.append(el("h3",p.name),el("p",(p.key_present?"Klucz obecny":"Brak klucza")+" · "+p.variable+" · brak płatnego testu"),a)}$("settings").showModal()};await refresh();setInterval(()=>refresh().catch(()=>{$("connection").textContent="Brak połączenia"}),2600)}
+async function init(){material=saved.inputs||{};prefs=saved.prefs||{};shotPlan=saved.plan||null;sourceJob=saved.source||null;$("prompt").value=saved.prompt||"";Object.entries(modes).forEach(([k,v])=>{const b=btn("",()=>switchMode(k),"navbtn");b.dataset.mode=k;b.append(el("i",v[0]),document.createTextNode(v[1]));$("modes").append(b)});$("viewer").append(cover());let st=await api("/api/status");$("disk").textContent=st.free_gb+" GB wolne";switchMode("director");drawTimeline();$("info").onclick=async()=>{st=await api("/api/status");const box=$("providers");box.replaceChildren(el("h3","Lokalna biblioteka"),el("p",st.data+" · 0 zł opłat API. Energia elektryczna według Twojej taryfy."));Object.entries(st.verification).forEach(([k,v])=>box.append(el("p",k+" — "+v)));$("settings").showModal()};await refresh();setInterval(()=>refresh().catch(()=>{$("connection").textContent="Brak połączenia"}),2600)}
 async function inspector(){
  if(!embedded)return;
  document.body.classList.add("embedded");material={};localFiles={};prefs={};sourceJob=null;shotPlan=null;
@@ -114,7 +112,6 @@ async function inspector(){
  else $("prompt").placeholder="Opisz zmianę lub ruch kamery.";
 }
 async function openInspector(){
- cap=(await api("/api/status")).providers;
  await inspector();
  document.documentElement.classList.remove("loading-material");
 }

@@ -16,6 +16,7 @@ from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
+from cloud import LOCAL_ONLY, require_local
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_DATA = Path("D:/KadrStudio") if Path("D:/").is_dir() else ROOT / "dane"
@@ -63,7 +64,7 @@ JOB_SQL = "SELECT jobs.*,archives.status AS archive_status,archives.note AS arch
 def decode_job(row):
     for field in ("params", "inputs", "result"):
         row[field] = json.loads(row[field]) if row[field] else {}
-    row["can_resume"]=(row["status"] in {"interrupted","error"} and (DATA/"jobs"/row["id"]/"zlecenie-dostawcy.json").is_file())
+    row["can_resume"] = False
     archive_status,note=row.pop("archive_status"),row.pop("archive_note")
     row["archive"]={"status":archive_status,"note":note} if archive_status else None
     return row
@@ -92,9 +93,8 @@ def create_job(body):
     op, params, inputs = body.get("op"), body.get("params", {}), body.get("inputs", {})
     if op not in OPS or not isinstance(params, dict) or not set(params) <= SAFE_PARAMS:
         raise ValueError("Nieznana operacja lub parametry.")
+    require_local(params)
     request_id = str(uuid.UUID(body["request_id"])) if body.get("request_id") else str(uuid.uuid4())
-    if params.get("provider","local") != "local":
-        request_id = str(uuid.uuid5(uuid.NAMESPACE_URL, "kadr-quote:"+str(params.get("quote",""))))
     known = rows("SELECT id,op,params,inputs FROM jobs WHERE req=?", (request_id,))
     if known:
         old = known[0]
@@ -106,9 +106,6 @@ def create_job(body):
                 "outpaint": ("image",), "motion": ("image", "video"), "avatar": ("image",),"narrate":("video",)}
     if any(role not in inputs for role in required.get(op, ())):
         raise ValueError("Dodaj wymagane materiały źródłowe.")
-    if params.get("provider", "local") != "local":
-        import cloud
-        cloud.authorize(op, params, inputs)
     key, now = uuid.uuid4().hex, time.time()
     with closing(db()) as c, c:
         c.execute("INSERT OR IGNORE INTO jobs VALUES (?,?,?,?,?,'queued',0,'W kolejce',?,?,NULL,NULL)",
@@ -122,15 +119,15 @@ def create_job(body):
 
 def execute(key):
     job = get_job(key)
-    op, p, files = job["op"], job["params"].copy(), asset_paths(job["inputs"])
+    op, p = job["op"], job["params"].copy()
+    # Also check jobs written to the queue by older releases.
+    require_local(p)
+    files = asset_paths(job["inputs"])
     out = DATA / "jobs" / key
     out.mkdir(exist_ok=True)
     def progress(percent, message):
         write("UPDATE jobs SET percent=?,note=?,updated=? WHERE id=?", (max(0,min(99,int(percent))), str(message)[:450], time.time(),key))
-    if p.get("provider", "local") != "local":
-        import cloud
-        result = cloud.run(op, p, files, out, progress)
-    elif op in {"plan", "copilot", "video"}:
+    if op in {"plan", "copilot", "video"}:
         import cinema
         if op in {"plan", "copilot"} and not p.get("plan") and "plan" not in files:
             import director
@@ -288,8 +285,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/jobs":
                 return self.reply(get_job(create_job(body)),202)
             if path == "/api/quote":
-                import cloud
-                return self.reply(cloud.quote(body["op"],body.get("params",{}),body.get("inputs",{})))
+                return self.reply({"error": LOCAL_ONLY}, 403)
             if path == "/api/archive":
                 import archive
                 return self.reply(archive.prepare(sys.modules[__name__],body),202)
@@ -299,16 +295,12 @@ class Handler(BaseHTTPRequestHandler):
             if match := re.fullmatch(r"/api/jobs/([a-f0-9]{32})/(retry|resume|cancel)",path):
                 old = get_job(match[1])
                 if match[2]=="resume":
-                    if not old["can_resume"] or not write("UPDATE jobs SET status='queued',note='Wznawianie odbioru',error=NULL,updated=? WHERE id=? AND status IN ('error','interrupted')",(time.time(),match[1])):
-                        raise ValueError("Brak zlecenia z zapisanym identyfikatorem dostawcy.")
-                    WAKE.set()
-                    return self.reply(get_job(match[1]),202)
+                    return self.reply({"error": LOCAL_ONLY}, 403)
                 if match[2] == "cancel":
                     if not write("UPDATE jobs SET status='canceled',note='Anulowano',updated=? WHERE id=? AND status='queued'", (time.time(),match[1])):
                         raise ValueError("Anulować można zadanie oczekujące.")
                     return self.reply(get_job(match[1]))
-                if old["params"].get("provider","local") != "local":
-                    raise ValueError("Sprawdź rozliczenie u dostawcy i utwórz nowe zadanie z aktualną wyceną.")
+                require_local(old["params"])
                 if old["status"] not in {"error","interrupted","canceled"}:
                     raise ValueError("Ponowienie dostępne po błędzie lub przerwaniu.")
                 return self.reply(get_job(create_job({"op":old["op"],"params":old["params"],"inputs":old["inputs"],"request_id":body.get("request_id")})),202)
@@ -318,10 +310,9 @@ class Handler(BaseHTTPRequestHandler):
             if match := re.fullmatch(r"/api/jobs/([a-f0-9]{32})",path):
                 return self.reply(get_job(match[1]))
             if path == "/api/status":
-                import cloud
                 evidence = ROOT / "verification.json"
                 return self.reply({"data":str(DATA),"free_gb":round(shutil.disk_usage(DATA).free/1e9),
-                                   "providers":cloud.providers(),"verification":json.loads(evidence.read_text(encoding="utf8")) if evidence.exists() else {}})
+                                   "providers":{},"verification":json.loads(evidence.read_text(encoding="utf8")) if evidence.exists() else {}})
             if match := re.fullmatch(r"/media/([a-f0-9]{32})/(.+)",path):
                 job = get_job(match[1])
                 if match[2] not in job["result"].get("files",[]): raise KeyError("Brak wyniku.")

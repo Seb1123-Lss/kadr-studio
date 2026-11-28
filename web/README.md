@@ -20,8 +20,8 @@ W kolejce wybierz zakończony scenopis lub montaż i kliknij **Wczytaj plan**. P
 
 Remotion 4.0.547 stosuje własną licencję. Osoby fizyczne, organizacje non-profit i firmy mające do trzech pracowników mogą korzystać z wersji bezpłatnej. Licencja przewiduje także bezpłatną ocenę produktu przed wykorzystaniem komercyjnym. Dla firm wymagających licencji płatnej osadzanie odtwarzacza w takim edytorze mieści się w planie Automators. W sprawdzonym cenniku stawka wynosi 0,01 USD za render przy minimum 100 USD miesięcznie. W projekcie wykorzystano wyłącznie lokalny podgląd i eksport. [Warunki licencji](https://github.com/remotion-dev/remotion/blob/main/LICENSE.md) · [Cennik producenta](https://www.remotion.dev/pricing)
 
-## Opcjonalne usługi
+## Modele lokalne i kopie plików
 
-Produkcja lokalna działa bez kluczy. Wyceny płatnych modeli i potwierdzenia obsługuje backend. Studio może odczytać status wcześniej wysłanego zadania fal za pomocą serwerowego `FAL_KEY`. Pytania w czacie korzystają z Vercel AI SDK i dostawcy OpenAI skierowanego na krótkotrwały serwer llama.cpp działający na tym komputerze.
+Czat i router używają Vercel AI SDK jako klienta lokalnego procesu llama.cpp. Renderowanie działa na komputerze i kosztuje 0 zł opłat API.
 
 Do prywatnych kopii Supabase przypisz `KADR_SUPABASE_URL`, `KADR_SUPABASE_SERVICE_ROLE` i `KADR_SUPABASE_PRIVATE_BUCKET` jako zmienne serwerowe. Własny bucket musi istnieć i być prywatny. Studio sprawdza ten warunek przed wysłaniem wybranego pliku. Kopia wymaga jawnego działania w podglądzie pliku lub zaznaczenia archiwizacji dla danego zlecenia. Obowiązuje taryfa przechowywania i transferu z konta użytkownika. Klucze pozostają na serwerze. Po zmianie konfiguracji uruchom ponownie interfejs oraz backend.

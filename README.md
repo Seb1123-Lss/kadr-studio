@@ -28,25 +28,15 @@ Sprawdzono Windows 11 Pro, Intel Core i5-9400F, 16 GB RAM oraz RTX 2060 SUPER z 
 - **D:\KadrStudio\jobs** zawiera gotowe pliki i metrykę produkcji. **assets** przechowuje przesłane źródła, **shot-cache** umożliwia ponowny montaż, a **studio.sqlite** przechowuje stan kolejki. Zmienna KADR_DATA wskazuje alternatywną bibliotekę.
 - **D:\KadrStudio\models** zawiera wagi. **web-runtime** zawiera produkcyjną wersję Next.js i jej zależności. Log podstawowego serwera powstaje w **logs\studio.log** po uruchomieniu przez START.cmd.
 - Profil CPU oszczędza VRAM. Ma jedno aktywne zadanie produkcyjne i wykonuje duże etapy obrazu kolejno. Długość kolejki GPU należącej do ComfyUI jest niezależna od kolejki studia. Tryby LTX i Wan wymagają działającego lokalnego ComfyUI i właściwych wag. Bieżące testy tych adapterów opisuje raport.
-- Zadanie oczekujące możesz anulować. Po przerwaniu procesu studio zachowuje kolejkę i oznacza rozpoczętą pracę jako przerwaną. Ponowienie lokalnego zadania tworzy osobny wynik. Odbiór znanego zadania fal używa istniejącego identyfikatora dostawcy.
+- Zadanie oczekujące możesz anulować. Po przerwaniu procesu studio zachowuje kolejkę i oznacza rozpoczętą pracę jako przerwaną. Ponowienie lokalnego zadania tworzy osobny wynik.
 
 ## Konta, koszt i kopie
 
-Internetowa wersja Next.js ma osobny panel logowania przez Supabase, saldo, limit liczby zleceń i prywatny zapis wyników. Udostępnia generowanie obrazu FLUX i pięciosekundowego wideo Kling z opisu. Studio pokazuje odpowiednio 4 lub 42 kredyty do akceptacji i rozlicza rezerwację w jednej transakcji. Informacje o migracji bazy, wycenie i odbiorze ukończonych zleceń zawiera [przewodnik wdrożenia](deploy/README.md). Zakres prób lokalnych opisuje [raport weryfikacji](verification.json).
+Publiczna strona prowadzi do pracowni uruchomionej na komputerze użytkownika. Konto Supabase umożliwia odczyt dotychczasowego salda i historii. Szczegóły opisuje [przewodnik wdrożenia](deploy/README.md).
 
-Lokalna produkcja ma **0 zł opłat za API**. Energia elektryczna zależy od czasu pracy i taryfy. W testach użyto bezpłatnego pobierania wag i pakietów. Kod integracji zewnętrznych korzysta z kluczy procesu serwera. Przy zmianie konfiguracji uruchom serwer ponownie po zakończeniu kolejki. Wartości kluczy przechowuj poza katalogami projektu i eksportów.
+Generowanie obrazu, wideo, mowy, planowanie i montaż korzystają z lokalnych silników. Opłata za wywołania modeli wynosi **0 zł**. Komputer zużywa energię według taryfy użytkownika. Gotowe pliki i historia zadań są dostępne na dysku.
 
-| Opcjonalna usługa | Konfiguracja i jednostka kosztu |
-|---|---|
-| Plan GPT-4o | OPENAI_API_KEY. Przyjęte stawki to 2,50 USD za milion tokenów wejścia i 10 USD za milion tokenów wyjścia. Aplikacja wyświetla szacunek dla ograniczonej odpowiedzi i zapisuje dane rozliczeniowe zwrócone przez model. [Model i cennik](https://developers.openai.com/api/docs/models/gpt-4o) |
-| FLUX i edycja maską | FAL_KEY. Wycena za jeden obraz uwzględnia zaokrąglenie w górę do megapiksela. Przyjęto odpowiednio 0,04 i 0,075 USD za MP. [FLUX Pro](https://fal.ai/models/fal-ai/flux-pro/v1.1) · [FLUX Inpainting](https://fal.ai/models/fal-ai/flux-general/inpainting) |
-| Kling 3 Standard | Ten sam FAL_KEY. Model tekst → wideo lub klatka → wideo. Dla 5 s bez audio szacunek wynosi 0,42 USD przy 0,084 USD/s. Można zaktualizować stawkę przez KADR_KLING_USD_PER_SECOND. [Cennik modelu](https://fal.ai/models/fal-ai/kling-video/v3/standard/image-to-video) |
-| Ruch twarzy i głos przez fal | FAL_KEY. KADR_PORTRAIT_ESTIMATE_USD przechowuje własny szacunek całego zadania LivePortrait. Dla głosu KADR_FAL_VOICE_USD_PER_1000 przechowuje stawkę za 1000 znaków. Nazwę głosu możesz podać w KADR_FAL_VOICE. [LivePortrait](https://fal.ai/models/fal-ai/live-portrait) · [ElevenLabs przez fal](https://fal.ai/models/fal-ai/elevenlabs/tts/multilingual-v2) |
-| ElevenLabs bezpośrednio | ELEVENLABS_API_KEY, KADR_ELEVEN_VOICE_ID i KADR_ELEVEN_USD_PER_1000 według własnego planu. [Dokumentacja](https://elevenlabs.io/docs/api-reference/text-to-speech/convert) |
-| Mówiące zdjęcie przez Sync | FAL_KEY i KADR_SYNC_USD_PER_SECOND. Przy własnym nagraniu koszt dotyczy synchronizacji. Gdy podasz tekst, dochodzi wycena ElevenLabs według KADR_FAL_VOICE_USD_PER_1000. Studio koduje portret jako wejściowy klip wideo. Limit czasu ustawiasz przed akceptacją. [Sync Lipsync 2](https://fal.ai/models/fal-ai/sync-lipsync/v2) |
-| Prywatna kopia Supabase | KADR_SUPABASE_URL, KADR_SUPABASE_SERVICE_ROLE i KADR_SUPABASE_PRIVATE_BUCKET wskazują istniejący prywatny zasobnik. Kopia wymaga wyboru użytkownika. Limity i ceny przechowywania oraz transferu zależą od konta. [Supabase Storage](https://supabase.com/docs/guides/storage) |
-
-Przed płatnym zadaniem edytor pokazuje dostawcę, zakres wysyłanych danych i wycenę w USD. Zmiana materiału lub ustawień wymaga nowej wyceny. Wycena jest szacunkiem według zapisanych stawek; ostateczna opłata pochodzi od dostawcy. Cenniki sprawdzono 27 listopada 2026. Nieukończone wysłanie płatnego zadania bez potwierdzenia sprawdź na swoim koncie dostawcy przed zleceniem następnego. Dostęp do OpenAI API oraz rozliczenie konta fal są osobne. Subskrypcja czatu w przeglądarce nie konfiguruje klucza aplikacji.
+Opcjonalna prywatna kopia Supabase wymaga wybrania pliku lub wskazania archiwizacji przy zleceniu oraz ustawienia zmiennych KADR_SUPABASE_URL, KADR_SUPABASE_SERVICE_ROLE i KADR_SUPABASE_PRIVATE_BUCKET. Przechowywanie i transfer podlegają limitom planu konta. [Supabase Storage](https://supabase.com/docs/guides/storage)
 
 ## Odtworzenie środowiska
 
