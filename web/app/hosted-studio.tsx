@@ -20,13 +20,19 @@ export default function HostedStudio(){
   const auth=useRef<SupabaseClient|null>(null),req=useRef<{prompt:string,id:string,op:string}|null>(null);
   const currentUser=useRef<string|null>(null),pollIndex=useRef(0);
   const [email,setEmail]=useState(""),[pass,setPass]=useState(""),[prompt,setPrompt]=useState("");
+  const [emailLink,setEmailLink]=useState(false),[loginNotice,setLoginNotice]=useState("");
   const [jobs,setJobs]=useState<Job[]>([]),[balance,setBalance]=useState(0),[confirm,setConfirm]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState(""),[loading,setLoading]=useState(true);
   const [operation,setOperation]=useState("txt2img");
   const offer=st?.operations?.find(o=>o.op===operation);
   useEffect(()=>{let alive=true,unsub:(()=>void)|undefined;call("status").then(async info=>{
     if(!alive)return;setSt(info);
-    if(info.auth?.url&&info.auth.anonKey){const client=createClient(info.auth.url,info.auth.anonKey);auth.current=client;
+    if(info.auth?.url&&info.auth.anonKey){
+      if(new URLSearchParams(window.location.hash.slice(1)).get("error_code")==="otp_expired"){
+        setEmailLink(true);
+        setError("Link do logowania wygasł lub został już użyty. Poproś o nowy link.");
+      }
+      const client=createClient(info.auth.url,info.auth.anonKey);auth.current=client;
       const listener=client.auth.onAuthStateChange((_event,s)=>{if(alive){currentUser.current=s?.user.id??null;setSession(s)}});
       unsub=()=>listener.data.subscription.unsubscribe();
     }
@@ -34,7 +40,7 @@ export default function HostedStudio(){
     return()=>{alive=false;unsub?.()};},[]);
   useEffect(()=>{
     const user=session?.user.id;
-    setJobs([]);setBalance(0);setError("");setConfirm(false);setPrompt("");req.current=null;
+    setJobs([]);setBalance(0);setError("");setLoginNotice("");setConfirm(false);setPrompt("");req.current=null;
     if(!user)return;
     try {
       const saved=JSON.parse(sessionStorage.getItem("kadr-pending-"+user)||"null");
@@ -69,9 +75,32 @@ export default function HostedStudio(){
   useEffect(()=>{if(!session)return;let stop=false,t:ReturnType<typeof setTimeout>;
     const tick=async()=>{try{if(!stop)await refresh()}catch(e){if(!stop)setError((e as Error).message)}
       if(!stop)t=setTimeout(tick,5000)};void tick();return()=>{stop=true;clearTimeout(t)};},[session,refresh]);
-  async function login(e:React.FormEvent){e.preventDefault();if(!auth.current)return;setBusy(true);setError("");
-    try{const {error}=await auth.current.auth.signInWithPassword({email,password:pass});if(error)throw Error("Logowanie nie powiodło się. Sprawdź dane konta.");setPass("")}
-    catch(e){setError((e as Error).message)}finally{setBusy(false)}}
+  async function login(e:React.FormEvent){
+    e.preventDefault();
+    if(!auth.current||busy)return;
+    setBusy(true);setError("");setLoginNotice("");
+    try{
+      if(emailLink){
+        const {error}=await auth.current.auth.signInWithOtp({
+          email:email.trim(),
+          options:{shouldCreateUser:false,emailRedirectTo:window.location.origin}
+        });
+        if(error?.status===429){
+          setError("Odczekaj chwilę i spróbuj ponownie.");
+        }else if(error&&error.code!=="otp_disabled"&&error.code!=="user_not_found"){
+          setError("Nie udało się wysłać linku do logowania. Spróbuj ponownie lub użyj hasła.");
+        }else{
+          setLoginNotice("Jeśli masz konto pod tym adresem, sprawdź pocztę i otwórz link do pracowni.");
+        }
+      }else{
+        const {error}=await auth.current.auth.signInWithPassword({email:email.trim(),password:pass});
+        if(error)setError("Logowanie nie powiodło się. Sprawdź dane konta.");
+        else setPass("");
+      }
+    }catch{
+      setError("Nie udało się połączyć z usługą logowania. Spróbuj ponownie.");
+    }finally{setBusy(false)}
+  }
   async function submit(){if(!offer||!session||!confirm||busy)return;setBusy(true);setError("");
     if(!req.current||req.current.prompt!==prompt||req.current.op!==offer.op)req.current={id:crypto.randomUUID(),prompt,op:offer.op};
     const user=session.user.id;
@@ -86,7 +115,17 @@ export default function HostedStudio(){
   return <div className="cloud-studio"><header><strong>Kadr Studio</strong><span>Pracownia online</span>{session&&<button onClick={()=>auth.current?.auth.signOut()}>Wyloguj</button>}</header><main>
     <h1>Pracownia obrazu i filmu</h1>
     {loading?<p>Sprawdzanie konfiguracji…</p>:!st?.configured?<section><h2>Konfiguracja hostingu</h2><p>Przed pierwszym zleceniem administrator musi połączyć Supabase i fal, włączyć produkcję i przydzielić kredyty.</p></section>:
-    !session?<section><h2>Zaloguj się do pracowni</h2><form onSubmit={login}><label>E-mail<input type="email" value={email} required autoComplete="username" onChange={e=>setEmail(e.target.value)}/></label><label>Hasło<input type="password" value={pass} autoComplete="current-password" required onChange={e=>setPass(e.target.value)}/></label><button disabled={busy}>Zaloguj</button></form></section>:
+    !session?<section><h2>Zaloguj się do pracowni</h2>
+      <form onSubmit={login}>
+        <label>E-mail<input type="email" value={email} required autoComplete="username" disabled={busy}
+          onChange={e=>{setEmail(e.target.value);setLoginNotice("")}}/></label>
+        <label><input type="checkbox" checked={emailLink} disabled={busy}
+          onChange={e=>{setEmailLink(e.target.checked);setPass("");setError("");setLoginNotice("")}}/> Zaloguj się linkiem z e-maila</label>
+        {!emailLink&&<label>Hasło<input type="password" value={pass} autoComplete="current-password" required onChange={e=>setPass(e.target.value)}/></label>}
+        <button disabled={busy}>{emailLink?"Wyślij link do logowania":"Zaloguj"}</button>
+        {loginNotice&&<p role="status">{loginNotice}</p>}
+      </form>
+    </section>:
     <><section><div className="cloud-heading"><h2>Nowe zlecenie</h2><span>{balance} kredytów</span></div><label>Generator<select value={operation} onChange={e=>{setOperation(e.target.value);setConfirm(false)}}>{st.operations.map(x=><option key={x.op} value={x.op}>{x.label}</option>)}</select></label><label>{operation==="txt2video"?"Opis filmu":"Opis obrazu"}<textarea rows={5} maxLength={1200} value={prompt} onChange={e=>{setPrompt(e.target.value);setConfirm(false)}}/></label>
     {offer&&<><p>{offer.details} · {offer.credits} kredyty · szacunek {offer.cost_usd.toFixed(2)} USD</p><label className="consent"><input type="checkbox" checked={confirm} onChange={e=>setConfirm(e.target.checked)}/> Akceptuję koszt i wysłanie tego opisu do fal.</label></>}
     <button disabled={!offer||busy||!confirm||!prompt.trim()||balance<(offer?.credits||0)} onClick={submit}>{operation==="txt2video"?"Wygeneruj film":"Wygeneruj obraz"}</button></section>

@@ -10,7 +10,7 @@ Po zalogowaniu użytkownik wybiera obraz lub film, wpisuje opis i akceptuje wyś
 ## Uruchomienie na serwerze
 
 1. We własnym projekcie Supabase wykonaj całą migrację z `deploy/credits.sql`. Tworzy tabele, funkcje transakcyjne i prywatny zasobnik `kadr-results`. Można uruchomić ją ponownie. Przy aktualizacji z wydania obrazowego migracja zachowuje konta, salda, wpłaty oraz historię zleceń i dodaje obsługę MP4.
-2. W Supabase Auth utwórz konto z adresem e-mail i hasłem. Saldo nowego konta wynosi zero. Doładowanie wykonuje administrator w SQL Editor, podstawiając identyfikator konta z Auth. Przy ponowieniu tej samej operacji użyj tego samego identyfikatora wpłaty.
+2. W Supabase Auth utwórz konto z adresem e-mail. Użytkownik może zalogować się ustawionym hasłem lub zamówić jednorazowy link na swój adres. Ustaw produkcyjny adres pracowni jako **Site URL** w **Authentication → URL Configuration** i dodaj ten sam adres do **Redirect URLs**. Link otwiera stronę główną aplikacji. Saldo nowego konta wynosi zero. Doładowanie wykonuje administrator w SQL Editor, podstawiając identyfikator konta z Auth. Przy ponowieniu tej samej operacji użyj tego samego identyfikatora wpłaty.
 3. W Vercel wybierz **Import**, repozytorium **Seb1123-Lss/kadr-studio**, **Root Directory** ustaw na `web`, a jako framework wybierz **Next.js**. W tej lokalizacji znajdują się `package.json` i `vercel.json`. Ustaw zmienne z tabeli i uruchom wdrożenie. Środowisko hostowane pokazuje stronę konfiguracji, dopóki połączenie z bazą i prywatnym zasobnikiem nie przejdzie kontroli.
 4. Zaloguj się i sprawdź saldo. Przyciski „Wygeneruj obraz” i „Wygeneruj film” po akceptacji ceny składają płatne zlecenie w fal. Przeglądarka otrzymuje publiczny klucz aplikacji Supabase i sesję użytkownika. Klucze administracyjne i klucz fal pozostają na serwerze.
 
@@ -18,8 +18,8 @@ Po zalogowaniu użytkownik wybiera obraz lub film, wpisuje opis i akceptuje wyś
 | --- | --- |
 | `KADR_HOSTED_ENABLED` | `1` po konfiguracji kont i kredytów |
 | `SUPABASE_URL` | Adres HTTPS projektu Supabase |
-| `SUPABASE_ANON_KEY` | Publiczny klucz `sb_publishable_…` lub JWT z rolą `anon` |
-| `SUPABASE_SERVICE_ROLE_KEY` | Serwerowy klucz administracyjny Supabase |
+| `SUPABASE_PUBLISHABLE_KEY` | Publiczny klucz z Vercel Marketplace. Obsługiwana jest także starsza nazwa `SUPABASE_ANON_KEY` i JWT z rolą `anon`. |
+| `SUPABASE_SECRET_KEY` | Serwerowy klucz administracyjny Supabase. Obsługiwana jest także starsza nazwa `SUPABASE_SERVICE_ROLE_KEY`. |
 | `FAL_KEY` | Klucz serwerowy fal z dostępem do FLUX 1.1 Pro i Kling 3 Standard |
 | `CRON_SECRET` | Losowy sekret wywołania harmonogramu serwerowego, co najmniej 32 znaki |
 

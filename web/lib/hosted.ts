@@ -34,8 +34,8 @@ function publicKey(key: string) {
 }
 function config(): Config | null {
   const url = (process.env.SUPABASE_URL || "").replace(/\/$/, "");
-  const anon = process.env.SUPABASE_ANON_KEY || "";
-  const service = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+  const anon = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || "";
+  const service = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || "";
   const fal = process.env.FAL_KEY || "";
   try {
     const parsed = new URL(url);

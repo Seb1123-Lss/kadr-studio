@@ -100,6 +100,8 @@ async function main(){
   mod.require=x=>x==="server-only"?{}:realRequire(x); mod._compile(source,file); const handler=mod.exports.hosted;
   const c=users[2], d=users[3]; const issued=new Map([["token-a",c],["token-b",d]]);
   Object.assign(process.env,{KADR_HOSTED_ENABLED:"1",SUPABASE_URL:"https://project.test",SUPABASE_ANON_KEY:"sb_publishable_test",SUPABASE_SERVICE_ROLE_KEY:"sb_secret_test-private-only",FAL_KEY:"test-fal-only"});
+  delete process.env.SUPABASE_PUBLISHABLE_KEY;
+  delete process.env.SUPABASE_SECRET_KEY;
   async function mockFetch(raw, init={}){
     const u=new URL(raw), headers=new Headers(init.headers), b=typeof init.body==="string"?JSON.parse(init.body):{};
     if(u.host==="queue.fal.run"){
@@ -164,6 +166,15 @@ async function main(){
   }
   global.fetch=mockFetch;
   const api=(route,token,body)=>handler(new Request("https://app.test/"+route,{method:body?"POST":"GET",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:body?JSON.stringify(body):undefined}),route.split("/")).then(read);
+  assert.equal((await api("status","")).data.configured,true);
+  process.env.SUPABASE_PUBLISHABLE_KEY=process.env.SUPABASE_ANON_KEY;
+  process.env.SUPABASE_SECRET_KEY=process.env.SUPABASE_SERVICE_ROLE_KEY;
+  delete process.env.SUPABASE_ANON_KEY;
+  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const marketplaceStatus=(await api("status","")).data;
+  assert.equal(marketplaceStatus.configured,true);
+  assert.deepEqual(marketplaceStatus.auth,{url:"https://project.test",anonKey:"sb_publishable_test"});
+  ok("Konfiguracja przez klucze Vercel Marketplace i poprzednie nazwy zmiennych");
   const order={op:"txt2img",prompt:"czerwony but",confirm:true,expected_credits:4,request_id:randomUUID()};
   assert.equal((await api("jobs","invalid")).code,401);
   assert.equal((await api("jobs","token-a",order)).code,402); assert.equal(submits,0);
