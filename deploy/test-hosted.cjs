@@ -1,233 +1,137 @@
-/* Run with Node, PGlite and TypeScript. Only the Auth, Storage and fal HTTP boundaries are simulated. */
+/* Offline contract test. No real credentials, network, or paid generators are used. */
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const os = require("node:os");
-const {execFileSync}=require("node:child_process");
 const Module = require("node:module");
 const {randomUUID} = require("node:crypto");
 const {PGlite} = require(process.env.KADR_PGLITE_MODULE || "@electric-sql/pglite");
 const ts = require(process.env.KADR_TYPESCRIPT_MODULE || "typescript");
 const base = path.resolve(__dirname,"..");
 const db = new PGlite();
-const users = [randomUUID(),randomUUID(),randomUUID(),randomUUID()];
-const owner = users[0], other = users[1];
-const bucket = new Map();
-let privateBucket=true, submitMode="ok", statusValue="IN_QUEUE", submits=0;
-let mediaMode="ok", signatures=0;
-function fixtureMedia(){
-  let ffmpeg=process.env.KADR_FFMPEG || "ffmpeg";
-  if(!process.env.KADR_FFMPEG){
-    try {execFileSync(ffmpeg,["-version"],{stdio:"ignore"});}
-    catch {
-      ffmpeg=execFileSync(process.env.KADR_PYTHON || "python",[
-        "-c","import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())"
-      ],{encoding:"utf8"}).trim();
-    }
-  }
-  const folder=fs.mkdtempSync(path.join(os.tmpdir(),"kadr-hosted-test-"));
-  const file=path.join(folder,"film.mp4");
-  try{
-    const common=["-nostdin","-v","error","-f","lavfi","-i","color=blue:s=32x32:r=2:d=5","-an","-threads","1"];
-    const photo=execFileSync(ffmpeg,[...common,"-frames:v","1","-c:v","mjpeg","-f","image2pipe","pipe:1"],{timeout:30000});
-    execFileSync(ffmpeg,[...common,"-c:v","libx264","-pix_fmt","yuv420p","-movflags","+faststart",file],{timeout:30000});
-    return {photo,movie:fs.readFileSync(file)};
-  }finally{
-    if(fs.existsSync(file))fs.unlinkSync(file);
-    fs.rmdirSync(folder);
-  }
-}
-const provider = randomUUID();
-const log = [];
-function ok(name) { log.push(name); console.log("PASS",name); }
-const q = (sql, ...params)=>db.query(sql,params);
-const json = (out,status=200)=>Response.json(out,{status});
-const read = async (r)=>({code:r.status,data:await r.json()});
 
-async function main(){
-  const {photo,movie}=fixtureMedia();
-  await db.exec("create schema auth; create table auth.users(id uuid primary key); create role anon; create role authenticated; create role service_role bypassrls; create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]); create table storage.objects(bucket_id text); alter table storage.objects enable row level security;");
-  const migration=fs.readFileSync(path.join(base,"deploy/credits.sql"),"utf8").replace(/^\uFEFF/,"");
-  let historical;
-  if(process.env.KADR_PREVIOUS_SQL){
-    const u=randomUUID(),request=randomUUID();
-    await db.exec(fs.readFileSync(process.env.KADR_PREVIOUS_SQL,"utf8").replace(/^\uFEFF/,""));
-    await q("insert into auth.users values ($1)",u);
-    await q("select public.kadr_grant($1,12,'legacy')",u);
-    const before=await q("select public.kadr_reserve($1,$2,'legacy image') as old",u,request);
-    historical={u,request,id:before.rows[0].old.job.id};
-  }
-  await db.exec(migration); await db.exec(migration);
-  for (const u of users) await q("insert into auth.users values ($1)",u);
-  const grant=(u,n,receipt)=>q("select public.kadr_grant($1,$2,$3)",u,n,receipt);
-  const reserve=(u,id,p="test",op="txt2img",price=4)=>q("select public.kadr_reserve($1,$2,$3,$4,$5) as r",u,id,p,op,price);
-  const update=(u,id,s)=>q("select public.kadr_update($1,$2,$3) as r",u,id,s);
-  const funds=async u=>(await q("select balance from public.kadr_wallets where user_id=$1",u)).rows[0]?.balance || 0;
-  if(historical){
-    const old=(await reserve(historical.u,historical.request,"legacy image")).rows[0].r;
-    assert.equal(old.job.id,historical.id);assert.equal(old.dispatch,false);assert.equal(await funds(historical.u),8);
-    assert.equal((await q("select to_regprocedure('public.kadr_reserve(uuid,uuid,text)') as old")).rows[0].old,null);
-    ok("Migracja wydania obrazowego zachowuje zadanie, wpłatę, obciążenie i identyfikator ponowienia");
-  }
-  await assert.rejects(reserve(owner,randomUUID(),"film","txt2video",4),/invalid_offer/);
-  await assert.rejects(reserve(owner,randomUUID(),"film","txt2video",42),/insufficient_credits/);
-  await assert.rejects(reserve(owner,randomUUID()),/insufficient_credits/);
-  await grant(owner,40,"fixture-1"); await grant(owner,40,"fixture-1");
-  assert.equal(await funds(owner),40); await assert.rejects(grant(owner,5,"fixture-1"),/receipt_conflict/);
-  ok("Migracja powtarzalna, zerowe saldo i idempotentne doładowanie");
-  const rid=randomUUID();
-  const together=await Promise.all(Array.from({length:10},()=>reserve(owner,rid)));
-  const job=together[0].rows[0].r.job;
-  assert.equal(together.filter(e=>e.rows[0].r.dispatch).length,1); assert.equal(await funds(owner),36);
-  await assert.rejects(reserve(owner,rid,"inny obraz"),/request_conflict/);
-  await assert.rejects(update(other,job.id,"failed"),/not_found/);
-  await update(owner,job.id,"uncertain");
-  assert.equal((await reserve(owner,rid)).rows[0].r.dispatch,false);
-  await update(owner,job.id,"failed"); await update(owner,job.id,"failed"); assert.equal(await funds(owner),40);
-  ok("10 jednoczesnych rezerwacji, jeden debet, zgodność treści, jednokrotny zwrot i izolacja właściciela");
-  await grant(other,40,"cap");
-  for(let i=0;i<5;i++) await reserve(other,randomUUID());
-  await assert.rejects(reserve(other,randomUUID()),/rate_limit/);
-  assert.equal(await funds(other),20);
-  await db.exec("set role authenticated");
-  await assert.rejects(reserve(owner,randomUUID()),/permission denied/);
-  await assert.rejects(q("select * from public.kadr_wallets"),/permission denied/);
-  await db.exec("reset role");
-  ok("Limit 5/min i odmowa bezpośredniego dostępu klienta do księgi");
-  const file=path.join(base,"web/lib/hosted.ts");
-  const source=ts.transpileModule(fs.readFileSync(file,"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
-  const mod=new Module(file); const realRequire=mod.require.bind(mod);
-  mod.require=x=>x==="server-only"?{}:realRequire(x); mod._compile(source,file); const handler=mod.exports.hosted;
-  const c=users[2], d=users[3]; const issued=new Map([["token-a",c],["token-b",d]]);
-  Object.assign(process.env,{KADR_HOSTED_ENABLED:"1",SUPABASE_URL:"https://project.test",SUPABASE_ANON_KEY:"sb_publishable_test",SUPABASE_SERVICE_ROLE_KEY:"sb_secret_test-private-only",FAL_KEY:"test-fal-only"});
-  delete process.env.SUPABASE_PUBLISHABLE_KEY;
-  delete process.env.SUPABASE_SECRET_KEY;
-  async function mockFetch(raw, init={}){
-    const u=new URL(raw), headers=new Headers(init.headers), b=typeof init.body==="string"?JSON.parse(init.body):{};
-    if(u.host==="queue.fal.run"){
-      assert.equal(headers.get("authorization"),"Key test-fal-only");
-      if(init.method==="POST"){submits++;
-        if(u.pathname==="/fal-ai/flux-pro/v1.1"){
-          assert.equal(b.num_images,1);assert.deepEqual(b.image_size,{width:512,height:512});assert.equal(b.output_format,"jpeg");
-        }else{
-          assert.equal(u.pathname,"/fal-ai/kling-video/v3/standard/text-to-video");
-          assert.deepEqual(b,{prompt:"obrót czerwonego buta",duration:"5",aspect_ratio:"16:9",generate_audio:false,enable_safety_checker:true});
-        }
-        if(submitMode==="unknown")throw new Error("simulated lost receipt");
-        if(submitMode==="reject")return json({},422);
-        return json({request_id:provider});
-      }
-      const isVideo=u.pathname.startsWith("/fal-ai/kling-video/requests/"+provider);
-      assert.ok(isVideo || u.pathname.startsWith("/fal-ai/flux-pro/requests/"+provider));
-      return u.pathname.endsWith("/status")?json({status:statusValue}):isVideo?
-        json({video:{url:"https://storage.googleapis.com/falserverless/test/result.mp4"}}):json({images:[{url:"https://v3.fal.media/test/result.jpg"}]});
-    }
-    if(u.host==="v3.fal.media" || u.host==="storage.googleapis.com"){
-      assert.equal(headers.get("authorization"),null);
-      const video=u.host==="storage.googleapis.com";
-      const headersOut={"content-type":video?"video/mp4":"image/jpeg"};
-      if(video && mediaMode==="large")headersOut["content-length"]="51000000";
-      if(video && mediaMode==="mime")headersOut["content-type"]="image/png";
-      return new Response(video && mediaMode!=="invalid"?movie:photo,{headers:headersOut});
-    }
-    assert.equal(u.origin,"https://project.test");
-    if(u.pathname==="/auth/v1/user"){
-      const id=issued.get((headers.get("authorization")||"").split(" ")[1]);
-      return id?json({id}):json({},401);
-    }
-    assert.equal(headers.get("apikey"),"sb_secret_test-private-only"); assert.equal(headers.get("authorization"),null);
-    if(u.pathname.startsWith("/storage/v1/bucket/"))return json({public:!privateBucket,file_size_limit:50331648,allowed_mime_types:["image/jpeg","video/mp4"]});
-    if(u.pathname.startsWith("/storage/v1/object/sign/")){
-      const key=u.pathname.split("/sign/")[1]; assert.ok(bucket.has(key));signatures++;return json({signedURL:"/object/sign/"+key+"?token=short"});
-    }
-    if(u.pathname.startsWith("/storage/v1/object/")){
-      bucket.set(u.pathname.split("/object/")[1],{content:Buffer.from(init.body),type:headers.get("content-type")});return json({Key:"stored"});
-    }
-    try {
-      if(u.pathname.startsWith("/rest/v1/rpc/")){
-        const fn=u.pathname.split("/").at(-1);
-        const args=fn==="kadr_reserve"?[b.p_user,b.p_request,b.p_prompt,b.p_op,b.p_expected_credits]:fn==="kadr_update"?
-          [b.p_user,b.p_job,b.p_next,b.p_provider||null,b.p_path||null,b.p_error||null]:[b.p_user,b.p_job];
-        assert.ok(["kadr_reserve","kadr_update","kadr_claim_poll"].includes(fn));
-        return json((await q("select public."+fn+"("+args.map((_,i)=>"$"+(i+1)).join(",")+") as result",...args)).rows[0].result);
-      }
-      if(u.searchParams.get("limit")==="0")return json([]);
-      if(u.searchParams.has("or")){
-        assert.equal(u.searchParams.get("select"),"id,user_id");
-        assert.ok(Number(u.searchParams.get("limit"))<=5);
-        return json((await q("select id,user_id from public.kadr_jobs where (status in ('queued','running') and (next_poll is null or next_poll<=clock_timestamp())) or (status='submitting' and updated_at<clock_timestamp()-interval '90 seconds') order by next_poll asc nulls first,created_at asc limit $1",Number(u.searchParams.get("limit")))).rows);
-      }
-      const user=u.searchParams.get("user_id").slice(3);
-      if(u.pathname.endsWith("/kadr_wallets"))return json([{balance:await funds(user)}]);
-      const id=u.searchParams.get("id")?.slice(3);
-      return json((id?await q("select * from public.kadr_jobs where user_id=$1 and id=$2",user,id):
-        await q("select * from public.kadr_jobs where user_id=$1 order by created_at desc",user)).rows);
-    } catch(e){return json({message:e.message},400);}
-  }
-  global.fetch=mockFetch;
-  const api=(route,token,body)=>handler(new Request("https://app.test/"+route,{method:body?"POST":"GET",headers:{"Content-Type":"application/json",Authorization:"Bearer "+token},body:body?JSON.stringify(body):undefined}),route.split("/")).then(read);
-  assert.equal((await api("status","")).data.configured,true);
-  process.env.SUPABASE_PUBLISHABLE_KEY=process.env.SUPABASE_ANON_KEY;
-  process.env.SUPABASE_SECRET_KEY=process.env.SUPABASE_SERVICE_ROLE_KEY;
-  delete process.env.SUPABASE_ANON_KEY;
-  delete process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const marketplaceStatus=(await api("status","")).data;
-  assert.equal(marketplaceStatus.configured,true);
-  assert.deepEqual(marketplaceStatus.auth,{url:"https://project.test",anonKey:"sb_publishable_test"});
-  ok("Konfiguracja przez klucze Vercel Marketplace i poprzednie nazwy zmiennych");
-  const order={op:"txt2img",prompt:"czerwony but",confirm:true,expected_credits:4,request_id:randomUUID()};
-  assert.equal((await api("jobs","invalid")).code,401);
-  assert.equal((await api("jobs","token-a",order)).code,402); assert.equal(submits,0);
-  await grant(c,36,"http");await grant(d,8,"other");
-  privateBucket=false;assert.equal((await api("status","")).data.configured,false);assert.equal((await api("jobs","token-a",order)).code,503);assert.equal(submits,0);privateBucket=true;
-  assert.equal((await api("jobs","token-a",{...order,confirm:false})).code,400);
-  const calls=await Promise.all([api("jobs","token-a",order),api("jobs","token-a",order)]);
-  const accepted=calls.find(r=>r.data.job.status==="queued");
-  assert.ok(accepted);assert.equal(submits,1);assert.equal(await funds(c),32);const id=accepted.data.job.id;
-  assert.equal((await api("jobs/"+id,"token-b")).code,404);
-  assert.equal((await api("jobs","token-b")).data.jobs.length,0);
-  statusValue="COMPLETED";const done=await api("jobs/"+id,"token-a");
-  assert.equal(done.data.job.status,"done");assert.match(done.data.job.result_url,/kadr-results\/.*token=short$/);
-  assert.equal(bucket.size,1);assert.equal(submits,1);
-  assert.ok(!JSON.stringify(done).includes("sb_secret_test-private-only"));
-  ok("Pełny kontrakt HTTP z symulowanym fal/Auth/Storage, prywatny zapis i podpisany link");
-  submitMode="unknown";const lost={...order,request_id:randomUUID()};
-  assert.equal((await api("jobs","token-a",lost)).data.job.status,"uncertain");
-  assert.equal((await api("jobs","token-a",lost)).data.job.status,"uncertain");
-  assert.equal(submits,2);assert.equal(await funds(c),28);
-  submitMode="reject";const rejected=await api("jobs","token-a",{...order,request_id:randomUUID()});
-  assert.equal(rejected.data.job.status,"failed");assert.equal(await funds(c),28);
-  ok("Utracone potwierdzenie bez ponownego wysłania, jednoznaczna odmowa zwraca kredyty");
-  submitMode="ok";const film={op:"txt2video",prompt:"obrót czerwonego buta",request_id:randomUUID(),confirm:true,expected_credits:42};
-  const offers=(await api("status","")).data.operations;
-  assert.equal(offers.find(o=>o.op==="txt2video").cost_usd,0.42);
-  assert.equal((await api("jobs","token-a",{...film,expected_credits:4})).code,400);
-  assert.equal((await api("jobs","token-a",film)).code,402);
-  const beforeVideo=submits;await grant(c,84,"video test");
-  const requests=await Promise.all(Array.from({length:6},()=>api("jobs","token-a",film)));
-  const video=requests.find(r=>r.data.job?.status==="queued").data.job;
-  assert.equal(submits,beforeVideo+1);assert.equal(video.credits,42);assert.equal(await funds(c),70);
-  assert.equal((await api("jobs","token-a",{...order,request_id:film.request_id,prompt:film.prompt})).code,409);
-  assert.equal((await api("jobs/"+video.id,"token-b")).code,404);
-  await assert.rejects(q("select public.kadr_update($1,$2,'done',null,$3)",c,video.id,c+"/"+video.id+".jpg"),/invalid_path/);
-  assert.equal((await api("jobs","token-b")).data.jobs.length,0);
-  ok("Kling 5 s bez audio: wycena 42, zgoda, izolacja, pojedynczy debet i jedno wysłanie przy sześciu ponowieniach");
-  for(const invalid of ["invalid","mime","large"]){
-    mediaMode=invalid;await q("update public.kadr_jobs set next_poll=null where id=$1",video.id);
-    assert.equal((await api("jobs/"+video.id,"token-a")).code,503);
-    assert.equal(bucket.size,1);
-  }
-  mediaMode="ok";await q("update public.kadr_jobs set next_poll=null where id=$1",video.id);
-  const beforeSigning=signatures;
-  const collection=await mod.exports.collectHostedPending(99);
-  assert.equal(collection.completed,1);assert.equal(signatures,beforeSigning);
-  assert.deepEqual(Object.keys(collection).sort(),["checked","completed","failed","pending"]);
-  const videoDone=(await api("jobs/"+video.id,"token-a")).data.job;
-  assert.equal(videoDone.status,"done");assert.ok(videoDone.result_url.includes(video.id+".mp4?token="));
-  const stored=bucket.get("kadr-results/"+c+"/"+video.id+".mp4");
-  assert.deepEqual(stored.content,movie);assert.equal(stored.type,"video/mp4");assert.equal(submits,beforeVideo+1);
-  assert.equal(await funds(c),70);assert.equal((await api("jobs/"+video.id,"token-b")).code,404);
-  ok("Weryfikacja MP4, typu MIME i rozmiaru; odbiór w tle bez podpisania, prywatne odtwarzanie przez właściciela");
-  console.log(JSON.stringify({passed:log.length,engine:"PGlite PostgreSQL",external_http:"simulated",real_paid_requests:0}));
+function load(relative) {
+  const file = path.join(base, relative);
+  const source = ts.transpileModule(fs.readFileSync(file,"utf8"), {
+    compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
+  }).outputText;
+  const mod = new Module(file);
+  const realRequire = mod.require.bind(mod);
+  mod.require = name => name === "server-only" ? {} : realRequire(name);
+  mod._compile(source,file);
+  return mod.exports;
 }
-main().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>db.close());
+
+async function main() {
+  const account = randomUUID(), other = randomUUID(), image = randomUUID(), movie = randomUUID(), queued = randomUUID();
+  await db.exec("create schema auth; create table auth.users(id uuid primary key); create role anon; create role authenticated; create role service_role bypassrls; create schema storage; create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]); create table storage.objects(bucket_id text); alter table storage.objects enable row level security;");
+  const migration = fs.readFileSync(path.join(base,"deploy/credits.sql"), "utf8");
+  await db.exec(migration);
+  await db.query("insert into auth.users(id) values($1),($2)", [account,other]);
+  await db.query("select public.kadr_grant($1,46,'opening-balance')",[account]);
+  for (const [id,op,credits,status,extension] of [
+    [image,"txt2img",4,"done",".jpg"], [movie,"txt2video",42,"done",".mp4"], [queued,"txt2video",42,"queued",null]
+  ]) {
+    await db.query("insert into public.kadr_jobs(id,user_id,request_id,op,prompt,credits,status,result_path) values ($1,$2,$3,$4,'archiwum',$5,$6,$7)",
+      [id,account,randomUUID(),op,credits,status,extension ? account+"/"+id+extension : null]);
+  }
+
+  Object.assign(process.env, {
+    KADR_HOSTED_ENABLED:"1", SUPABASE_URL:"https://project.test", SUPABASE_ANON_KEY:"sb_publishable_test",
+    SUPABASE_SERVICE_ROLE_KEY:"sb_secret_fixture", FAL_KEY:"a-former-server-key", CRON_SECRET:"s".repeat(32)
+  });
+  delete process.env.SUPABASE_SECRET_KEY;
+  delete process.env.SUPABASE_PUBLISHABLE_KEY;
+  let reads = 0, privateBucket = true;
+  const unexpected = [];
+  const signatures = [];
+  global.fetch = async (url, init={}) => {
+    const endpoint = new URL(url), headers = new Headers(init.headers);
+    reads++;
+    if (endpoint.origin === "https://project.test") {
+      if (endpoint.pathname === "/auth/v1/user" && !init.method) {
+        assert.equal(headers.get("apikey"),"sb_publishable_test");
+        const user = {"Bearer owner":account, "Bearer other":other}[headers.get("authorization")];
+        return user ? Response.json({id:user}) : Response.json({}, {status:401});
+      }
+      assert.equal(headers.get("apikey"),"sb_secret_fixture");
+      if (endpoint.pathname === "/storage/v1/bucket/kadr-results" && !init.method) return Response.json({public:!privateBucket});
+      const user = endpoint.searchParams.get("user_id")?.slice(3);
+      if (endpoint.pathname === "/rest/v1/kadr_wallets" && !init.method) {
+        if (endpoint.searchParams.get("limit") === "0") return Response.json([]);
+        return Response.json((await db.query("select balance from public.kadr_wallets where user_id=$1",[user])).rows);
+      }
+      if (endpoint.pathname === "/rest/v1/kadr_jobs" && !init.method) {
+        const id = endpoint.searchParams.get("id")?.slice(3);
+        const fields="id,op,prompt,status,credits,created_at,error";
+        assert.equal(endpoint.searchParams.get("select"),id ? fields+",result_path" : fields);
+        const query = id
+          ? "select " + fields + ",result_path from public.kadr_jobs where user_id=$1 and id=$2"
+          : "select " + fields + " from public.kadr_jobs where user_id=$1 order by created_at desc limit 40";
+        return Response.json((await db.query(query,id ? [user,id] : [user])).rows);
+      }
+      if (endpoint.pathname.startsWith("/storage/v1/object/sign/kadr-results/") && init.method==="POST") {
+        assert.deepEqual(JSON.parse(init.body),{expiresIn:300});
+        signatures.push(endpoint.pathname);
+        return Response.json({signedURL:endpoint.pathname.slice("/storage/v1".length)+"?token=short"});
+      }
+    }
+    unexpected.push(url);
+    throw Error("Unexpected external call");
+  };
+
+  const {hosted} = load("web/lib/hosted.ts");
+  async function api(route, token, body) {
+    const req = new Request("https://app.test/"+route,{method:body ? "POST" : "GET",
+      headers:token ? {Authorization:"Bearer "+token} : {},
+      body:body ? JSON.stringify(body) : undefined});
+    const res = await hosted(req,route.split("/"));
+    return {code:res.status, data:await res.json()};
+  }
+  const order = {prompt:"test", confirm:true, request_id:randomUUID()};
+  for (const [op,cost] of [["txt2img",4],["txt2video",42]]) {
+    for (const token of ["owner","other",null]) {
+      assert.equal((await api("jobs",token,{...order,op,expected_credits:cost})).code,403);
+    }
+  }
+  const cron = load("web/app/api/cron/collect/route.ts");
+  const req = new Request("https://app.test/api/cron/collect",{headers:{Authorization:"Bearer "+process.env.CRON_SECRET}});
+  assert.equal((await cron.GET(req)).status,410);
+  assert.equal(reads,0);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(base,"web/vercel.json"),"utf8")).crons,undefined);
+
+  for (const style of ["legacy","marketplace"]) {
+    if(style==="marketplace"){
+      process.env.SUPABASE_PUBLISHABLE_KEY=process.env.SUPABASE_ANON_KEY;
+      process.env.SUPABASE_SECRET_KEY=process.env.SUPABASE_SERVICE_ROLE_KEY;
+      delete process.env.SUPABASE_ANON_KEY;
+      delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+      delete process.env.FAL_KEY;
+    }
+    const {data} = await api("status");
+    assert.equal(data.mode,"local-only"); assert.deepEqual(data.operations,[]);
+    assert.equal(data.configured,false); assert.equal(data.account_configured,true);
+    assert.deepEqual(data.auth,{url:"https://project.test",anonKey:"sb_publishable_test"});
+  }
+  assert.equal((await api("jobs")).code,401);
+  assert.equal((await api("jobs","invalid")).code,401);
+  assert.deepEqual((await api("jobs","other")).data,{balance:0,jobs:[]});
+  assert.equal((await api("jobs/"+image,"other")).code,404);
+  const history = (await api("jobs","owner")).data;
+  assert.equal(history.balance,46); assert.equal(history.jobs.length,3);
+  assert.equal(signatures.length,0);
+  assert.equal((await api("jobs/"+queued,"owner")).data.job.status,"queued");
+  assert.equal(signatures.length,0);
+  for(const [id,extension] of [[image,".jpg"],[movie,".mp4"]]){
+    const {data} = await api("jobs/"+id,"owner");
+    assert.equal(data.job.result_url,"https://project.test/storage/v1/object/sign/kadr-results/"+account+"/"+id+extension+"?token=short");
+    assert.equal(data.job.result_path,undefined);
+  }
+  privateBucket=false;
+  assert.equal((await api("status")).data.account_configured,false);
+  assert.equal((await api("jobs/"+image,"owner")).code,503);
+  assert.equal(signatures.length,2); assert.deepEqual(unexpected,[]);
+  const events=await db.query("select delta from public.kadr_credit_entries where user_id=$1",[account]);
+  assert.deepEqual(events.rows,[{delta:46}]);
+  console.log("PASS: archived forms and cron blocked before fetch; status, Auth, archive, balance, private signed JPEG/MP4, isolation and zero debits verified.");
+}
+main().catch(error=>{console.error(error); process.exitCode=1}).finally(()=>db.close());
