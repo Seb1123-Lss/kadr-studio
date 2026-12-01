@@ -32,7 +32,7 @@ Sprawdzono Windows 11 Pro, Intel Core i5-9400F, 16 GB RAM oraz RTX 2060 SUPER z 
 
 ## Konta, koszt i kopie
 
-Publiczna strona prowadzi do pracowni uruchomionej na komputerze użytkownika. Konto Supabase umożliwia odczyt dotychczasowego salda i historii. Szczegóły opisuje [przewodnik wdrożenia](deploy/README.md).
+Właściciel korzysta z prywatnej pracowni na własnym komputerze. Publiczna wersja ma oddzielne konta klientów. Generowanie online wymaga zakupu kredytów i potwierdzenia kosztu zlecenia. Sprzedaż jest domyślnie zamknięta. Szczegóły opisuje [przewodnik wdrożenia](deploy/README.md).
 
 Generowanie obrazu, wideo, mowy, planowanie i montaż korzystają z lokalnych silników. Opłata za wywołania modeli wynosi **0 zł**. Komputer zużywa energię według taryfy użytkownika. Gotowe pliki i historia zadań są dostępne na dysku.
 

@@ -15,7 +15,14 @@
 .cloud-studio header span, .cloud-studio p { color: #c5cfc6; }
 .cloud-studio header button { margin-left: auto; }
 .cloud-studio main { max-width: 750px; margin: auto; padding: clamp(24px, 6vw, 74px) 18px; }
-.cloud-studio h1 { font-size: clamp(32px, 6vw, 49px); line-height: 1.03; letter-spacing: -.065em; }
+.cloud-studio h1 { font-size: clamp(36px, 6vw, 56px); line-height: 1.06; letter-spacing: -.056em; }
+.cloud-studio .cloud-intro { margin: 0 0 28px; }
+.cloud-studio .cloud-intro p { margin: 14px 0 0; max-width: 57ch; }
+.cloud-studio .account-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cloud-studio select, .cloud-studio textarea { display: block; width: 100%; padding: 10px; margin-top: 6px; border: 1px solid #586258; border-radius: 6px; background: #181d19; color: white; }
+.cloud-studio input:focus-visible { outline: 2px solid #c7e79c; outline-offset: 2px; }
+.cloud-studio button { font-size: 14px; }
+.cloud-studio .launch { cursor: pointer; }
 .cloud-studio h2 { font-size: 22px; letter-spacing: -.035em; }
 .cloud-studio section { border: 1px solid #38423a; border-radius: 14px; padding: clamp(20px, 4vw, 32px); margin-bottom: 16px; background: #202622; }
 .cloud-studio .workstation { background: #263126; }

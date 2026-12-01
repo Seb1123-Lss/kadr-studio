@@ -17,7 +17,8 @@
     "@ai-sdk/react": "4.0.188",
     "@xyflow/react": "12.12.1",
     "remotion": "4.0.547",
-    "@remotion/player": "4.0.547"
+    "@remotion/player": "4.0.547",
+    "stripe": "23.2.0"
   },
   "devDependencies": {
     "@types/node": "26.6.11",
